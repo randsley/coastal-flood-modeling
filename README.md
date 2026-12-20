@@ -318,7 +318,8 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 ## Example Results
 
 ![Espinho flood map](docs/images/espinho_flood_map.png)
-*The Espinho scenario's `flood.html` at native 50 cm: **red** is newly inundated land,
+*The Espinho scenario's `flood.html` at native 50 cm, from an earlier download of
+the DEM than the table below: **red** is newly inundated land,
 **blue** is water already there today. The straight-edged blue rectangles
 offshore are the limit of DGT tile coverage, not flooding — see
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).*
@@ -346,18 +347,23 @@ latitude-dependent longitude scale.
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
 |---|---|---|---|---|
-| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.38 m × 0.51 m (native 50 cm) | **1.294 km²** | 7.599 km² | 8.894 km² |
-| Espinho, same box | 1.53 m × 2.03 m (`downsample=4`) | **1.294 km²** | 7.599 km² | 8.894 km² |
+| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.41 m × 0.54 m (native 50 cm) | **1.296 km²** | 2.811 km² | 4.108 km² |
+| Espinho, same box | 1.64 m × 2.18 m (`downsample=4`) | **1.298 km²** | 2.812 km² | 4.110 km² |
 | Caminha→Aveiro `(-8.90, 40.55, -8.60, 41.87)`, 18 tiles | 1.53 m × 2.03 m (`downsample=4`) | **45.414 km²** | 234.185 km² | 279.598 km² |
 
-Python and Julia agree throughout. For Espinho they produce **byte-identical**
-output: the same 384,796,940-pixel GeoTIFF, the same transform and CRS, and the
-same class counts (6,655,358 newly inundated pixels). For the regional run they
+The Espinho rows use the 53 DGT tiles available in December 2026. The
+Caminha→Aveiro row comes from an earlier download with fewer tiles and has not
+been recomputed since. Baseline water and gross depend on how much open sea the
+tiles cover, so compare them only between runs on the same tiles.
+
+Python and Julia agree throughout. For Espinho they produce **pixel-identical**
+output: the same 210,799,982-pixel raster, the same transform and CRS, and the
+same class counts (5,802,003 newly inundated pixels). For the regional run they
 report the same figure on every one of the 18 tiles and the same totals.
 
 Espinho is quoted at both resolutions as a sensitivity check: at this scenario
-the ~2 m grid reproduces the 50 cm net figure to within 102 m² (1,294,419 m²
-against 1,294,317 m², 0.008%), which is why the regional run uses it.
+the ~2 m grid reproduces the 50 cm net figure to within 1,151 m² (1,297,533 m²
+against 1,296,382 m², 0.09%), which is why the regional run uses it.
 
 **Tiled total, corrected for overlap.** Tiles are padded by 500 m on each
 interior side, so neighbours share a strip twice that wide. Summing the padded
