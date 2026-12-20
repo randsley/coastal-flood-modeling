@@ -405,7 +405,8 @@ Run the tests with:
 
 ```bash
 python test_flood_simulation.py
-julia test_flood_simulation.jl
+julia --project=. -e 'using Pkg; Pkg.instantiate()'   # first time only
+julia --project=. test_flood_simulation.jl
 ```
 
 ## File Structure

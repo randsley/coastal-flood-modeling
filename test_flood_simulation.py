@@ -407,6 +407,50 @@ def test_tiled_total_matches_single_pass():
     print("PASS (e) tiled total counts each pixel once")
 
 
+def test_tiles_reproduce_single_pass_pixel_for_pixel():
+    """Also when decimated, and when tile edges fall inside output pixels."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "dem.tif")
+        make_synthetic_dem(path)
+        bounds = (
+            ORIGIN_LON,
+            ORIGIN_LAT - 120 * PIXEL_DEG,
+            ORIGIN_LON + 160 * PIXEL_DEG,
+            ORIGIN_LAT,
+        )
+        tiles = create_tiles(bounds, 0.00275, overlap=0.0005)
+
+        for downsample in (1, 2, 4):
+            single, transform, _ = run_on_synthetic(path, downsample=downsample)
+            results, totals = process_tiles(
+                path, tiles, SCENARIO_TIDE, 0.0, 0.0,
+                output_dir=os.path.join(tmp, f"tiles{downsample}"),
+                datum_offset=DATUM_OFFSET,
+                baseline_tide_zh=BASELINE_TIDE,
+                save_individual_maps=False,
+                downsample=downsample,
+                global_seed_downsample=1,
+            )
+            assert totals["tiles_failed"] == 0
+
+            mosaic = np.zeros_like(single)
+            covered = np.zeros(single.shape, dtype=int)
+            for mask_core, meta_core, _ in results:
+                gt = meta_core["transform"]
+                col = (gt.c - transform.c) / transform.a
+                row = (gt.f - transform.f) / transform.e
+                assert abs(col - round(col)) < 1e-6, "tile is off the grid"
+                assert abs(row - round(row)) < 1e-6, "tile is off the grid"
+                window = (slice(round(row), round(row) + mask_core.shape[0]),
+                          slice(round(col), round(col) + mask_core.shape[1]))
+                mosaic[window] = mask_core
+                covered[window] += 1
+
+            assert np.all(covered == 1), "every pixel belongs to one tile"
+            assert np.array_equal(mosaic, single), f"downsample={downsample}"
+    print("PASS (e) tiles reproduce the single pass pixel for pixel")
+
+
 def test_crop_to_core_selects_the_right_window():
     mask = np.zeros((100, 100), dtype=np.uint8)
     mask[40:60, 40:60] = CLASS_NEW
@@ -501,6 +545,7 @@ TESTS = [
     test_repository_html_is_utf8,
     test_tiles_cover_the_region_without_overlap,
     test_tiled_total_matches_single_pass,
+    test_tiles_reproduce_single_pass_pixel_for_pixel,
     test_crop_to_core_selects_the_right_window,
 ]
 

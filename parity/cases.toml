@@ -1,0 +1,84 @@
+# Cases for the Python-Julia parity check. Both runners read this file and the
+# same DEMs (written by make_dems.py), so any difference in the output comes
+# from the implementations.
+#
+# bounds = [min_lon, min_lat, max_lon, max_lat]
+# A case with tile_size is run through process_tiles; the others are single
+# passes.
+
+# The layout used by both test suites: sea, low strip, upland, closed pond.
+[[case]]
+name = "layout"
+dem = "layout.tif"
+bounds = [-8.70, 40.988, -8.684, 41.00]
+tide_zh = 1.5
+surge = 0.0
+slr = 0.0
+datum_offset = 0.0
+baseline_tide_zh = 0.5
+downsample = 1
+
+# Rough terrain with diagonal-only links, NoData outside and inside the
+# coverage, and elevations exactly on the thresholds.
+[[case]]
+name = "rough"
+dem = "rough.tif"
+bounds = [-8.70, 40.97, -8.66, 41.00]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+baseline_tide_zh = 3.8
+downsample = 1
+
+# Bounds that fall inside pixels and run past the edge of the DEM.
+[[case]]
+name = "rough_unaligned"
+dem = "rough.tif"
+bounds = [-8.69537, 40.96, -8.66421, 40.99813]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+baseline_tide_zh = 3.8
+downsample = 1
+
+# Decimated read whose size is not a multiple of the factor.
+[[case]]
+name = "rough_downsampled"
+dem = "rough.tif"
+bounds = [-8.69537, 40.97213, -8.66421, 40.99813]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+baseline_tide_zh = 3.8
+downsample = 3
+
+[[case]]
+name = "rough_tiled"
+dem = "rough.tif"
+bounds = [-8.70, 40.97, -8.66, 41.00]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+baseline_tide_zh = 3.8
+downsample = 1
+tile_size = 0.013
+overlap = 0.002
+global_seed_downsample = 4
+
+[[case]]
+name = "rough_tiled_downsampled"
+dem = "rough.tif"
+bounds = [-8.70, 40.97, -8.66, 41.00]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+baseline_tide_zh = 3.8
+downsample = 2
+tile_size = 0.013
+overlap = 0.002
+global_seed_downsample = 8

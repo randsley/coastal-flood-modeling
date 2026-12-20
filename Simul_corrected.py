@@ -52,6 +52,10 @@ MIN_PLAUSIBLE_ELEVATION = -100.0
 #: Metres per degree of latitude (and of longitude at the equator).
 METERS_PER_DEG_LAT = 111320.0
 
+#: Tolerance, in pixels, when turning coordinates into pixel indices. Larger
+#: than the rounding error of the division, far smaller than a pixel.
+PIXEL_EDGE_TOL = 1e-6
+
 Tile = namedtuple("Tile", "index bounds core")
 Tile.__doc__ = """A tile of a large region.
 
@@ -104,11 +108,20 @@ def read_dem_window(vrt_path, bounds, downsample=1):
     with rasterio.open(vrt_path) as src:
         win = from_bounds(*bounds, transform=src.transform)
 
-        # Snap outwards to whole pixels, then clip to the raster.
-        col_off = max(0, int(np.floor(win.col_off)))
-        row_off = max(0, int(np.floor(win.row_off)))
-        col_end = min(src.width, int(np.ceil(win.col_off + win.width)))
-        row_end = min(src.height, int(np.ceil(win.row_off + win.height)))
+        # Snap outwards to whole output pixels, then clip to the raster. The
+        # output grid is anchored at the raster's origin, not the window's, so
+        # every tile of a decimated run samples the same source pixels.
+        def first(x):
+            return max(0, int(np.floor(x + PIXEL_EDGE_TOL)) // downsample * downsample)
+
+        def last(x, size):
+            end = int(np.ceil(x - PIXEL_EDGE_TOL))
+            return min(size, -(-end // downsample) * downsample)
+
+        col_off = first(win.col_off)
+        row_off = first(win.row_off)
+        col_end = last(win.col_off + win.width, src.width)
+        row_end = last(win.row_off + win.height, src.height)
 
         if col_end <= col_off or row_end <= row_off:
             raise ValueError(
@@ -816,10 +829,15 @@ def crop_to_core(mask, transform, core_bounds, nodata_mask=None):
     height, width = mask.shape
     win = from_bounds(*core_bounds, transform=transform)
 
-    col_off = max(0, int(round(win.col_off)))
-    row_off = max(0, int(round(win.row_off)))
-    col_end = min(width, int(round(win.col_off + win.width)))
-    row_end = min(height, int(round(win.row_off + win.height)))
+    # Half pixels always round up. Neighbouring tiles must make the same choice
+    # at a shared edge, which round-half-to-even does not guarantee.
+    def nearest(x):
+        return int(np.floor(x + 0.5 + PIXEL_EDGE_TOL))
+
+    col_off = max(0, nearest(win.col_off))
+    row_off = max(0, nearest(win.row_off))
+    col_end = min(width, nearest(win.col_off + win.width))
+    row_end = min(height, nearest(win.row_off + win.height))
 
     if col_end <= col_off or row_end <= row_off:
         raise ValueError(f"Core bounds {core_bounds} fall outside the tile")

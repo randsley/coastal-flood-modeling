@@ -13,6 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+### Added
+- `Project.toml` declaring the Julia dependencies and supported versions.
+- Continuous integration: both test suites, and a parity check (`parity/`) that
+  runs Python and Julia on the same synthetic DEMs and requires identical
+  pixels, CRS and georeferencing.
+
+### Fixed
+- **Tiled runs with `downsample > 1` were not on a common grid.** Each tile was
+  decimated from its own corner, so neighbouring tiles sampled different source
+  pixels, and tile edges falling inside an output pixel could be counted twice
+  or not at all, differently in Python and Julia. The decimated grid is now
+  anchored at the raster's origin and edges are rounded by one rule in both
+  languages. Figures from runs at `downsample=4`, including the README's
+  Caminha→Aveiro totals, predate this fix and may change slightly when re-run.
+
 ## [2.0.1] - 2026-10-27
 
 ### Fixed
