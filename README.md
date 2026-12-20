@@ -100,14 +100,20 @@ A GeoPackage or shapefile water-mask polygon additionally needs `geopandas` or `
 
 **Note**: DEM data files are not included in this repository due to size constraints.
 
-1. **Obtain DEM data**:
-   - Download 50cm resolution DEM tiles from [DGT (Direção-Geral do Território)](https://www.dgterritorio.gov.pt/)
-   - Look for MDT-50cm-*.tif files covering your area of interest
-   - Place tiles in one folder, such as `DEM50cm/`
+1. **Download the DEM tiles** from DGT's [Centro de Dados](https://cdd.dgterritorio.gov.pt/), collection `MDT-50cm`. Searching is open, but downloading needs a free account. The website handles small areas; for larger ones, the community tool [dgtcd_downer](https://github.com/qgispt/dgtcd_downer) (not affiliated with DGT or this project) downloads every tile in a bounding box:
+   ```bash
+   curl -LO https://raw.githubusercontent.com/qgispt/dgtcd_downer/main/dgtcd_downer.py
+   uv run --no-project --with requests python dgtcd_downer.py \
+     --bbox "-8.70 40.95 -8.60 41.03" --username YOUR_EMAIL \
+     -c MDT-50cm --output-dir DEM
+   ```
+   It asks for the password, and skips files it already has, so an interrupted download can be resumed. The bounding box is the scenario's `bounds`. In December 2026 the Espinho scenario needed 53 tiles (0.8 GB) and Caminha→Aveiro 2,057 tiles (33.7 GB).
+
+   DGT revises tiles, and the tool keeps the old file next to the new one. Delete superseded versions (`_v01`, `_v02`, ...) before building the mosaic, and note the download date with your results.
 
 2. **Build VRT files**:
    ```bash
-   uv run --with "gdal==$(gdal-config --version)" coastal-flood build-vrt DEM50cm
+   uv run --with "gdal==$(gdal-config --version)" coastal-flood build-vrt DEM/MDT-50cm
    ```
    This needs an installed GDAL library, because its Python bindings are built against it.
    This creates:
@@ -476,7 +482,7 @@ extents and are not comparable with later releases.
 
 ### Additional Citations
 
-- **DEM Data**: DGT (Direção-Geral do Território) - 50cm resolution Digital Elevation Models
+- **DEM data**: Fonte: Direção-Geral do Território (DGT), [Dados LiDAR de Portugal continental](https://snig.dgterritorio.gov.pt/rndg/srv/api/records/077a8c94-8b46-4a8a-8796-0d7fc4662f0c/formatters/xml), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The flood maps and figures here are derived from these data: the tiles were mosaicked, reprojected to WGS84 and classified by flood level. Keep this attribution when you share results made with them.
 
 ## License
 
