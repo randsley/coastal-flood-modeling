@@ -1,0 +1,15 @@
+# A decimated read whose size is not a multiple of the factor.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_downsampled"
+bounds = [-8.69537, 40.97213, -8.66421, 40.99813]
+downsample = 3
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.8

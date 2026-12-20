@@ -1,0 +1,51 @@
+"""
+Coastal flood simulation for Portuguese coastal zones.
+
+Connected flooding on DGT high-resolution DEMs, with a present-day baseline
+water mask so that the headline figure is *newly inundated land* rather than
+"every pixel below the water level", which includes the sea itself.
+
+Arrays here are indexed (x, y) = (longitude, latitude). The Python package
+`coastal_flood` implements the same functions on (latitude, longitude) arrays.
+Both read the DEM through the same GDAL call, so they see the same pixels.
+
+[`run_config`](@ref) runs a scenario file; [`run_simulation_on_vrt`](@ref) and
+[`process_tiles`](@ref) are the functions behind it.
+"""
+module CoastalFlood
+
+using ArchGDAL
+using ArchGDAL: GDAL
+using Base64: base64encode
+using ColorTypes: N0f8, RGBA
+using Dates: now
+using PNGFiles
+using Printf: @printf, @sprintf
+using Statistics: mean
+using TOML
+
+export CLASS_BASELINE, CLASS_DRY, CLASS_NEW
+export Config, GlobalSeedMask, Tile
+export build_global_seed_mask, compute_thresholds, connected_flood
+export create_index_map, create_tiles, crop_to_core, load_config
+export merge_tiles_to_vrt, pixel_dimensions_m, plot_results, print_summary
+export process_tiles, read_dem_window, run_config, run_simulation_on_vrt
+export save_flood_geotiff, save_html_map, summarize_mask
+
+include("dem.jl")
+include("flood.jl")
+include("simulation.jl")
+include("output.jl")
+include("tiling.jl")
+include("config.jl")
+include("run.jl")
+
+"""
+    plot_results(mask, geotransform; title="Flood extent")
+
+Plot the flood classes as a Makie figure. Load a Makie backend first, for
+example `using GLMakie`.
+"""
+function plot_results end
+
+end

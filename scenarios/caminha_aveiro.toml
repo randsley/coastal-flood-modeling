@@ -1,0 +1,18 @@
+# Caminha to Aveiro, about 150 km of coast, in tiles. See espinho.toml for the
+# settings not explained here.
+
+dem = "../portugal_coast_wgs84.vrt"
+output = "../output/caminha_aveiro"
+bounds = [-8.90, 40.55, -8.60, 41.87]
+downsample = 4       # ~2 m; at 50 cm the region is 1.8e10 pixels
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+
+[tiles]
+size = 0.15                   # degrees, about 16.5 km
+overlap = 0.005               # degrees, about 500 m; lets water cross tiles
+global_seed_downsample = 16   # coarse connectivity pass; 0 switches it off

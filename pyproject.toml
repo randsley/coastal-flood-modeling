@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "coastal-flood"
+version = "3.0.0.dev0"
+description = "Coastal flood simulation for Portuguese coastal zones"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nigel Randsley" }]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=10.3",
+    "rasterio>=1.4",
+    "scipy>=1.14",
+]
+
+[project.scripts]
+coastal-flood = "coastal_flood.cli:main"
+
+[project.urls]
+Repository = "https://github.com/randsley/coastal-flood-modeling"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/coastal_flood"]
+
+[tool.hatch.build.targets.sdist]
+include = ["python", "scenarios"]
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]
+
+[tool.ruff]
+include = ["python/**/*.py", "parity/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"python/coastal_flood/output.py" = ["E501"]   # HTML template
+"python/coastal_flood/tiling.py" = ["E501"]   # HTML template

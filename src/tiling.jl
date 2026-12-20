@@ -1,10 +1,24 @@
-# Tiled Flood Simulation for Large Coastal Areas
-# Splits large regions into manageable tiles, counting each pixel exactly once.
+# Large regions, processed in tiles with every pixel counted once.
 
-include("simul_flood.jl")
 
-using Dates
-using Printf
+"""
+    Tile
+
+A tile of a large region.
+
+- `bounds`: padded extent the simulation is *computed* on. The padding (overlap
+  with the neighbouring tiles) exists so flooding can propagate across tile
+  boundaries.
+- `core`: nominal, non-overlapping extent. Outputs are cropped to this and
+  areas are only counted here, so no pixel is counted twice in the regional
+  total.
+"""
+struct Tile
+    index::Int
+    bounds::NTuple{4,Float64}
+    core::NTuple{4,Float64}
+end
+
 
 """
     create_tiles(bounds, tile_size_deg; overlap=0.001)
@@ -173,7 +187,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         println("  Counted on:  $(round.(tile.core, digits=4))")
 
         try
-            result, gt, metadata = run_simulation_on_vrt(
+            mask, gt, metadata = run_simulation_on_vrt(
                 vrt_path, tide_zh, surge, slr, tile.bounds;
                 datum_offset=datum_offset,
                 downsample=downsample,
@@ -187,7 +201,6 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
             totals["naive_gross_km2"] += metadata["flooded_area_gross_km2"]
 
             # Crop to the core so no pixel is counted twice.
-            mask = UInt8.(Array(result))
             mask_core, gt_core, bounds_core = crop_to_core(mask, gt, tile.core)
 
             meta_core = copy(metadata)
@@ -199,15 +212,12 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
             meta_core["core_bounds"] = tile.core
             meta_core["padded_bounds"] = tile.bounds
 
-            raster_core = classified_raster(mask_core, gt_core;
-                                            crs=metadata["crs"])
-
             tif_file = joinpath(output_dir, "tile_$(lpad(idx, 3, '0')).tif")
-            save_flood_geotiff(raster_core, tif_file)
+            save_flood_geotiff(mask_core, gt_core, meta_core, tif_file)
 
             if save_individual_maps
                 html_file = joinpath(output_dir, "tile_$(lpad(idx, 3, '0')).html")
-                save_html_map(raster_core, html_file, meta_core)
+                save_html_map(mask_core, meta_core, html_file)
             end
 
             totals["new_km2"] += meta_core["flooded_area_new_km2"]
@@ -269,30 +279,10 @@ The tiles are already cropped to their cores, so the mosaic has no overlapping
 pixels and can be counted directly in QGIS.
 """
 function merge_tiles_to_vrt(tile_files::Vector{String}, output_vrt::String)
-    println("Creating merged VRT from $(length(tile_files)) tiles...")
-
-    # Prefer ArchGDAL, which needs no GDAL command-line tools on PATH.
-    try
-        datasets = [ArchGDAL.read(f) for f in tile_files]
-        ArchGDAL.gdalbuildvrt(datasets; dest=output_vrt) do _
-            nothing
-        end
-        println("✓ Merged VRT created: $output_vrt")
-        println("  Open in QGIS to view the complete mosaic")
-        return output_vrt
-    catch e
-        @warn "ArchGDAL.gdalbuildvrt failed: $e"
-    end
-
-    try
-        run(`gdalbuildvrt $output_vrt $tile_files`)
-        println("✓ Merged VRT created: $output_vrt")
-        return output_vrt
-    catch e
-        @warn "Failed to create VRT: $e"
-        @warn "Make sure GDAL is installed and in PATH"
-        return nothing
-    end
+    datasets = ArchGDAL.read.(tile_files)
+    ArchGDAL.gdalbuildvrt(_ -> nothing, datasets; dest=output_vrt)
+    println("✓ Merged VRT created: $output_vrt")
+    return output_vrt
 end
 
 
@@ -366,65 +356,4 @@ function create_index_map(tiles::Vector{Tile}, output_file::String)
     end
 
     println("✓ Tile index map saved: $output_file")
-end
-
-
-# =============================================================================
-# EXAMPLE USAGE: Northern Portugal Coast (Caminha to Aveiro)
-# =============================================================================
-
-if abspath(PROGRAM_FILE) == @__FILE__
-    println("="^70)
-    println("LARGE AREA FLOOD SIMULATION - NORTHERN PORTUGAL COAST")
-    println("="^70)
-
-    # Caminha (north) to Aveiro (south), roughly 150 km of coastline
-    caminha_to_aveiro = (-8.90, 40.55, -8.60, 41.87)
-
-    vrt_file = "portugal_coast_wgs84.vrt"
-
-    if !isfile(vrt_file)
-        error("VRT file not found: $vrt_file\nRun makeVRT.py first.")
-    end
-
-    # 0.15° ≈ 16.5 km cores with 500 m of overlap for connectivity
-    tiles = create_tiles(caminha_to_aveiro, 0.15, overlap=0.005)
-
-    create_index_map(tiles, "tile_index_julia.html")
-    println("\n→ Open tile_index_julia.html to see the tile grid\n")
-
-    results, totals = process_tiles(
-        vrt_file,
-        tiles,
-        3.8,   # HAT
-        0.6,   # 50-year surge
-        1.13;  # 2100 SLR
-        output_dir="tiles_output_julia",
-        save_individual_maps=true,
-        downsample=4,  # ~2 m; the 50 cm VRT does not fit in RAM at 1
-    )
-
-    println("\n4. Creating merged VRT...")
-    tile_files = [joinpath("tiles_output_julia", "tile_$(lpad(i, 3, '0')).tif")
-                  for i in 1:length(tiles)]
-    tile_files = filter(isfile, tile_files)
-
-    if !isempty(tile_files)
-        merge_tiles_to_vrt(tile_files, "merged_flood_north_portugal_julia.vrt")
-    end
-
-    println("\n" * "="^70)
-    println("ALL PROCESSING COMPLETE")
-    println("="^70)
-    println("\nOutputs:")
-    println("  • Individual tiles: tiles_output_julia/tile_*.tif")
-    println("  • Individual maps: tiles_output_julia/tile_*.html")
-    println("  • Tile index: tile_index_julia.html")
-    println("  • Merged VRT: merged_flood_north_portugal_julia.vrt (open in QGIS)")
-    println("\nRecommendations:")
-    println("  • For presentations: Use individual HTML maps for specific areas")
-    println("  • For GIS analysis: Open merged VRT in QGIS/ArcGIS")
-    println("  • For statistics: use the totals returned by process_tiles; the " *
-            "tiles are cropped to their cores so nothing is counted twice")
-    println("="^70)
 end

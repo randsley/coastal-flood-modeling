@@ -5,11 +5,12 @@
 ### Step 1: Run the Tiled Simulation
 
 ```bash
-julia simul_flood_tiled.jl     # writes tiles_output_julia/
-python Simul_tiled.py          # writes tiles_output/
+uv run coastal-flood run --config scenarios/caminha_aveiro.toml
+# or
+julia --project=. bin/coastal_flood.jl run --config scenarios/caminha_aveiro.toml
 ```
 
-That's it! The script will automatically:
+The results go to `output/caminha_aveiro/`. The command will:
 - ✅ Split the region into manageable tiles (18 at the default 0.15°)
 - ✅ Run one coarse whole-region connectivity pass, so tile borders only admit water where water really reaches
 - ✅ Process each tile with flood simulation, then crop it to its non-overlapping core
@@ -26,47 +27,50 @@ the Ria de Aveiro and is not land at risk.
 **Option A: Individual HTML Maps**
 ```bash
 # Open in browser - great for presentations
-start tiles_output/tile_001.html
-start tiles_output/tile_002.html
+open output/caminha_aveiro/tile_001.html   # `start` on Windows
+open output/caminha_aveiro/tile_002.html
 # etc.
 ```
 
 **Option B: Tile Index Map**
 ```bash
 # See where each tile is located
-start tile_index.html
+open output/caminha_aveiro/tile_index.html
 ```
 
 **Option C: Merged View in QGIS**
 ```
 1. Open QGIS
 2. Layer → Add Layer → Add Raster Layer
-3. Select: merged_flood_north_portugal.vrt
+3. Select: output/caminha_aveiro/merged.vrt
 4. View entire coast as one seamless layer
 ```
 
 ### Step 3: Customize for Your Region
 
-Edit `simul_flood_tiled.jl` to change:
+Copy `scenarios/caminha_aveiro.toml` and change what differs:
 
-```julia
-# Define your bounding box
-my_bounds = (min_lon, min_lat, max_lon, max_lat)
+```toml
+dem = "../portugal_coast_wgs84.vrt"
+output = "../output/my_region"
+bounds = [-9.40, 39.35, -8.60, 41.90]   # min_lon, min_lat, max_lon, max_lat
+downsample = 4                          # ~2 m from the 50 cm VRT
 
-# Adjust tile size if needed (default: 0.15° ≈ 16.5 km)
-tiles = create_tiles(my_bounds, 0.15, overlap=0.005)
+[scenario]
+tide_zh = 4.2
+surge = 0.8
+slr = 1.5
+datum_offset = 2.0    # check this for your region
 
-# Change scenario parameters. `results, totals` - use `totals`, not a sum
-# over the per-tile figures.
-results, totals = process_tiles(vrt_file, tiles,
-    4.2,   # Different tide level
-    0.8,   # Different surge
-    1.5;   # Different SLR
-    downsample=4,            # ~2 m from the 50 cm VRT
-    baseline_tide_zh=3.8,    # defaults to the scenario tide
-)
-println(totals["new_km2"])   # newly inundated land
+[baseline]
+tide_zh = 3.8         # defaults to the scenario tide
+
+[tiles]
+size = 0.15           # about 16.5 km
+overlap = 0.005
 ```
+
+The headline figure is printed at the end as "NEWLY INUNDATED LAND (total)".
 
 ## Quick Reference Table
 
@@ -85,7 +89,7 @@ over 10 GB, so plan on a coarser grid or smaller tiles.
 
 ## Common Regions (Pre-configured)
 
-Copy these bounding boxes into your script:
+Bounding boxes for the `bounds` setting:
 
 ```julia
 # Northern Portugal Coast (Caminha to Aveiro) - ~150 km
@@ -103,62 +107,24 @@ northwest_coast = (-9.40, 39.35, -8.60, 41.90)
 
 ## Troubleshooting
 
-**Problem**: "Out of memory" error
-```julia
-# Solution: Use smaller tiles
-tiles = create_tiles(bounds, 0.10, overlap=0.005)  # 11 km instead of 16.5 km
-```
+All of these are settings in the scenario file.
 
-**Problem**: "Out of memory" even with small tiles
-```julia
-# Solution: read a coarser grid. 4 means every 4th pixel, so 1/16 the memory.
-process_tiles(..., downsample=4)
-```
+| Problem | Setting |
+|---|---|
+| Out of memory | Smaller tiles (`size = 0.10`), or a coarser grid (`downsample = 4` needs 1/16 of the memory) |
+| Linear artefacts at tile boundaries | More overlap: `overlap = 0.01` (1 km) |
+| Rectangular patches of "flood" inland | Tile borders seeding closed basins. Keep the coarse pass on, or make it finer: `global_seed_downsample = 8` |
+| Takes too long | `html_maps = false` writes only GeoTIFFs |
 
-**Problem**: Linear artifacts at tile boundaries
-```julia
-# Solution: increase overlap, and keep the coarse whole-region seeding pass on
-tiles = create_tiles(bounds, 0.15, overlap=0.01)  # 1 km instead of 500m
-process_tiles(..., global_seed_downsample=16)     # the default; `nothing` disables
-```
-
-**Problem**: Rectangular patches of "flood" inland
-```julia
-# Cause: tile borders seeding closed basins they cut through.
-# Solution: leave global_seed_downsample at its default (16), or lower it for
-# a finer connectivity pass.
-process_tiles(..., global_seed_downsample=8)
-```
-
-**Problem**: Takes too long
-```julia
-# Solution: Disable individual HTML maps
-process_tiles(..., save_individual_maps=false)  # Only save GeoTIFFs
-```
-
-**Problem**: GDAL VRT merge fails
-```
-# Solution: Manual merge with GDAL command line
-gdalbuildvrt output.vrt tiles_output/tile_*.tif
-```
-
-## Output File Structure
-
-After running the tiled simulation:
+## Output Files
 
 ```
-.
-├── simul_flood_tiled.jl          # Main script
-├── tile_index.html                # Tile grid visualization
-├── merged_flood_north_portugal.vrt # Merged mosaic (no overlapping pixels)
-└── tiles_output/
-    ├── tile_001.tif               # GeoTIFF, cropped to its core
-    ├── tile_001.html              # Interactive map
-    ├── tile_002.tif
-    ├── tile_002.html
-    ├── ...
-    ├── tile_018.tif
-    └── tile_018.html
+output/caminha_aveiro/
+├── tile_index.html     # Tile grid
+├── merged.vrt          # Mosaic, no overlapping pixels
+├── tile_001.tif        # GeoTIFF, cropped to its core
+├── tile_001.html       # Interactive map
+└── ...
 ```
 
 Tiles are numbered from the south-west corner of the bounding box, west to east
@@ -167,10 +133,9 @@ within a row, then south to north.
 ## Performance Tips
 
 1. **Start small**: Test with 1-2 tiles first before processing all
-2. **Monitor memory**: Watch Task Manager during first tile
+2. **Monitor memory**: Watch it during the first tile
 3. **Use SSD**: Store DEMs and outputs on fast storage
 4. **Close applications**: Free up RAM before large runs
-5. **Parallel processing**: Add `using Distributed; addprocs(4)` for multi-core
 
 ## When NOT to Use Tiling
 
@@ -184,4 +149,4 @@ within a row, then south to north.
 - Small bays (Ria de Aveiro only)
 - Test runs (<20 km coast)
 
-For small areas, use `simul_flood.jl` directly - it's simpler!
+For small areas, leave the `[tiles]` table out of the scenario file.

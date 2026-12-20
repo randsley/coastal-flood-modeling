@@ -54,17 +54,29 @@ This project is committed to providing a welcoming and inclusive environment. Pl
 
 ### Prerequisites
 
-**Julia (1.10+):**
-```julia
-using Pkg
-Pkg.add(["Rasters", "ArchGDAL", "ImageMorphology", "Statistics"])
-Pkg.add(["FileIO", "ImageIO", "ColorTypes"])  # For HTML maps
-Pkg.add("GLMakie")  # Optional: for plotting
+Julia 1.10 or later, and Python 3.12 or later with [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
-**Python (3.8+):**
+### Running the Checks
+
 ```bash
-pip install rasterio numpy folium shapely scikit-image gdal
+uv run pytest
+uv run ruff check
+julia --project=. -e 'using Pkg; Pkg.test()'
+```
+
+A change to one implementation needs the same change in the other. To check that
+they still give identical output:
+
+```bash
+uv run python parity/make_dems.py
+uv run python parity/run_cases.py output/parity/python
+julia --project=. parity/run_cases.jl output/parity/julia
+uv run python parity/compare.py output/parity/python output/parity/julia
 ```
 
 ### Getting Started
@@ -84,8 +96,7 @@ pip install rasterio numpy folium shapely scikit-image gdal
 
 4. **Set up test data** (optional):
    - Download sample DEM tiles from [DGT](https://www.dgterritorio.gov.pt/)
-   - Place in `DEM/` directory
-   - Run `python makeVRT.py` to create VRT files
+   - Place them in one folder and run `coastal-flood build-vrt FOLDER`
 
 ## Coding Standards
 
@@ -157,8 +168,8 @@ def calculate_flood_threshold(
 ### General Guidelines
 
 1. **Comments**: Explain *why*, not *what*
-   - Good: `# Use erosion to ensure hydrological connectivity`
-   - Bad: `# Set seed[1:-1, 1:-1] to max elevation`
+   - Good: `# NoData never floods, so stand in a high elevation`
+   - Bad: `# Set the NoData pixels to 9999`
 
 2. **Variable Naming**: Use descriptive names
    - Good: `flood_threshold`, `pixel_area_m2`
@@ -171,7 +182,7 @@ def calculate_flood_threshold(
 4. **Error Handling**: Provide informative messages
    ```julia
    if !isfile(vrt_path)
-       error("VRT file not found: $vrt_path. Run makeVRT.py first.")
+       error("VRT file not found: $vrt_path. Build it with coastal-flood build-vrt.")
    end
    ```
 
@@ -268,8 +279,8 @@ Add screenshots of HTML maps or QGIS visualizations.
 ```
 - OS: [e.g., macOS 14.0, Ubuntu 22.04]
 - Julia version: [e.g., 1.10.0]
-- Python version: [e.g., 3.11.5]
-- Rasters.jl version: [from Pkg.status()]
+- Python version: [e.g., 3.14.0]
+- ArchGDAL.jl version: [from Pkg.status()]
 - rasterio version: [from pip list]
 ```
 

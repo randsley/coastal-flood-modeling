@@ -30,10 +30,9 @@ What actually happened.
 
 **Language & Version:**
 - [ ] Julia [version: e.g., 1.10.0]
-- [ ] Python [version: e.g., 3.11.5]
+- [ ] Python [version: e.g., 3.14.0]
 
 **Key Package Versions:**
-- Rasters.jl: [if Julia, from `Pkg.status()`]
 - rasterio: [if Python, from `pip list`]
 - ArchGDAL: [version]
 

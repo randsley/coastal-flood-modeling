@@ -9,16 +9,22 @@ Runs against a small synthetic DEM so it needs no DGT data:
     (d) the generated HTML files decode as UTF-8;
     (e) the tiled total counts each pixel once.
 
-Run with `julia test_flood_simulation.jl`.
+Run with `julia --project=. -e 'using Pkg; Pkg.test()'`.
 
-The layout mirrors test_flood_simulation.py, including the synthetic DEM, so
+The layout mirrors python/tests/test_flood_simulation.py, including the synthetic DEM, so
 the two implementations are checked against the same expectations.
 =#
 
-using Test
+using Aqua
 using ArchGDAL
+using CoastalFlood
+using Test
 
-include("simul_flood_tiled.jl")
+@testset "code quality" begin
+    Aqua.test_all(CoastalFlood)
+end
+
+include("config.jl")
 
 # Scenario used throughout: datum offset 0 keeps thresholds equal to the tide
 # values, so the synthetic elevations can be read directly.
@@ -79,7 +85,7 @@ function make_synthetic_dem(path::String)
 
     ArchGDAL.create(path; driver=ArchGDAL.getdriver("GTiff"),
                     width=NX, height=NY, nbands=1, dtype=Float32) do ds
-        ArchGDAL.setgeotransform!(ds, gt)
+        GC.@preserve gt ArchGDAL.setgeotransform!(ds, gt)
         ArchGDAL.setproj!(ds, ArchGDAL.toWKT(ArchGDAL.importEPSG(4326)))
         band = ArchGDAL.getband(ds, 1)
         ArchGDAL.setnodatavalue!(band, -9999.0)
@@ -106,8 +112,7 @@ mktempdir() do tmp
     dem_path = joinpath(tmp, "dem.tif")
     make_synthetic_dem(dem_path)
 
-    result, gt, meta = run_on_synthetic(dem_path)
-    mask = UInt8.(Array(result))
+    mask, gt, meta = run_on_synthetic(dem_path)
 
     @testset "flood simulation" begin
 
@@ -130,6 +135,15 @@ mktempdir() do tmp
             @test all(flooded[1:10, :])
             @test all(flooded[11:15, :])
             @test !any(flooded[31:35, 21:25])
+        end
+
+        @testset "water passes between pixels sharing a corner" begin
+            dem = fill(10.0f0, 20, 20)
+            dem[1:5, :] .= -5.0f0
+            for i in 6:15
+                dem[i, i] = 1.0f0
+            end
+            @test count(connected_flood(dem, SCENARIO_TIDE)) == 5 * 20 + 10
         end
 
         @testset "(f) the sea seeds through the edge of the DEM coverage" begin
@@ -231,9 +245,8 @@ mktempdir() do tmp
                 """)
             end
 
-            poly_result, _, poly_meta = run_on_synthetic(
+            poly_mask, _, poly_meta = run_on_synthetic(
                 dem_path; water_mask_path=polygon)
-            poly_mask = UInt8.(Array(poly_result))
 
             @test startswith(poly_meta["baseline_source"], "polygon:")
             @test all(poly_mask[1:SEA_END, :] .== CLASS_BASELINE)
@@ -245,7 +258,7 @@ mktempdir() do tmp
 
         @testset "(d) HTML files decode as UTF-8" begin
             html_path = joinpath(tmp, "map.html")
-            save_html_map(result, html_path, meta)
+            save_html_map(mask, meta, html_path)
 
             raw = read(html_path)
             # String(::Vector{UInt8}) takes ownership of its argument, so copy.
@@ -262,23 +275,6 @@ mktempdir() do tmp
             @test contains_bytes(raw, UInt8[0x6b, 0x6d, 0xc2, 0xb2])
             # A cp1252 "km²" would be 6b 6d b2, with no lead byte.
             @test !contains_bytes(raw, UInt8[0x6b, 0x6d, 0xb2])
-        end
-
-        @testset "(d) HTML in the working tree decodes as UTF-8" begin
-            bad = String[]
-            checked = 0
-            for dir in (".", "tiles_output", "tiles_output_julia")
-                isdir(dir) || continue
-                for name in sort(readdir(dir))
-                    (endswith(name, ".html") && !startswith(name, "._")) || continue
-                    checked += 1
-                    path = joinpath(dir, name)
-                    isvalid(String, String(read(path))) || push!(bad, path)
-                end
-            end
-            @test isempty(bad)
-            isempty(bad) || @warn "Not valid UTF-8" bad
-            @info "Checked $checked HTML file(s) in the working tree"
         end
 
         @testset "(e) tile cores tile the region exactly" begin
@@ -342,8 +338,7 @@ mktempdir() do tmp
             tiles = create_tiles(SYNTHETIC_BOUNDS, 0.00275, overlap=0.0005)
 
             for downsample in (1, 2, 4)
-                result1, gt1, _ = run_on_synthetic(dem_path; downsample=downsample)
-                single = UInt8.(Array(result1))
+                single, gt1, _ = run_on_synthetic(dem_path; downsample=downsample)
                 results, totals = process_tiles(
                     dem_path, tiles, SCENARIO_TIDE, 0.0, 0.0;
                     output_dir=joinpath(tmp, "tiles$downsample"),
@@ -372,6 +367,18 @@ mktempdir() do tmp
                 @test all(==(1), covered)
                 @test mosaic == single
             end
+        end
+
+        @testset "the merged VRT matches the single pass" begin
+            dir = mktempdir(tmp)
+            tiles = create_tiles(SYNTHETIC_BOUNDS, 0.004, overlap=0.0005)
+            process_tiles(dem_path, tiles, SCENARIO_TIDE, 0.0, 0.0;
+                          output_dir=dir, datum_offset=DATUM_OFFSET,
+                          baseline_tide_zh=BASELINE_TIDE,
+                          save_individual_maps=false, global_seed_downsample=1)
+            files = [joinpath(dir, "tile_$(lpad(t.index, 3, '0')).tif") for t in tiles]
+            vrt = merge_tiles_to_vrt(files, joinpath(dir, "merged.vrt"))
+            @test ArchGDAL.read(ds -> ArchGDAL.read(ds, 1), vrt) == mask
         end
 
         @testset "crop_to_core selects the core window" begin

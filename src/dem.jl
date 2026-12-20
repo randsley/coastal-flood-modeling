@@ -1,0 +1,214 @@
+# Reading DEM windows, and the geometry of their pixels.
+
+"Elevation used to stand in for NoData so it can never be flooded."
+const NODATA_FILL = 9999.0f0
+
+"Portugal has no land below this elevation; anything lower is bad data."
+const MIN_PLAUSIBLE_ELEVATION = -100.0f0
+
+"Metres per degree of latitude (and of longitude at the equator)."
+const METERS_PER_DEG_LAT = 111320.0
+
+"Tolerance, in pixels, when turning coordinates into pixel indices. Larger than
+the rounding error of the division, far smaller than a pixel."
+const PIXEL_EDGE_TOL = 1e-6
+
+
+"""
+    DemWindow
+
+A DEM subset: cleaned elevations, the NoData mask, the grid's GDAL
+geotransform, the extent actually read and the CRS as WKT (empty if none).
+"""
+struct DemWindow
+    dem::Matrix{Float32}
+    nodata_mask::Matrix{Bool}
+    geotransform::Vector{Float64}
+    bounds::NTuple{4,Float64}
+    crs::String
+end
+
+
+"""
+    read_dem_window(vrt_path, bounds; downsample=1)
+
+Read a DEM subset, optionally decimated, and clean its NoData.
+
+# Arguments
+- `vrt_path::String`: path to the VRT (or any GDAL-readable raster).
+- `bounds::Tuple`: `(min_lon, min_lat, max_lon, max_lat)`, clipped to the
+  raster extent.
+- `downsample::Int`: integer decimation factor. 1 reads at native resolution;
+  4 reads every 4th pixel (GDAL nearest neighbour), which is how large regions
+  are kept within RAM. Python issues the identical GDAL call, so both read
+  exactly the same pixels.
+
+# Returns
+A [`DemWindow`](@ref). Its `bounds` may be smaller than the request where that
+falls outside the raster; use it, not the request, to place image overlays, or
+they will be stretched into the wrong position.
+"""
+function read_dem_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
+    downsample = max(1, Int(downsample))
+    min_lon, min_lat, max_lon, max_lat = bounds
+
+    local dem, nodata_mask, out_gt, bounds_read, crs
+
+    ArchGDAL.read(vrt_path) do ds
+        gt = ArchGDAL.getgeotransform(ds)
+        raster_w = ArchGDAL.width(ds)
+        raster_h = ArchGDAL.height(ds)
+        res_x = gt[2]
+        res_y = gt[6]   # negative for a north-up raster
+
+        # Fractional pixel window of the request, snapped outwards to whole
+        # output pixels, then clipped. The output grid is anchored at the
+        # raster's origin, not the window's, so every tile of a decimated run
+        # samples the same source pixels.
+        first_px(x) = max(0, fld(floor(Int, x + PIXEL_EDGE_TOL), downsample) * downsample)
+        last_px(x, size) =
+            min(size, cld(ceil(Int, x - PIXEL_EDGE_TOL), downsample) * downsample)
+
+        col_a = (min_lon - gt[1]) / res_x
+        col_b = (max_lon - gt[1]) / res_x
+        row_a = (max_lat - gt[4]) / res_y
+        row_b = (min_lat - gt[4]) / res_y
+
+        col_off = first_px(min(col_a, col_b))
+        col_end = last_px(max(col_a, col_b), raster_w)
+        row_off = first_px(min(row_a, row_b))
+        row_end = last_px(max(row_a, row_b), raster_h)
+
+        if col_end <= col_off || row_end <= row_off
+            error("Requested bounds $bounds do not overlap the raster extent")
+        end
+
+        # Trim to a whole multiple of `downsample` so the output pixel size is
+        # exactly downsample x the source pixel size.
+        width = col_end - col_off
+        height = row_end - row_off
+        if downsample > 1
+            width = max(downsample, (width ÷ downsample) * downsample)
+            height = max(downsample, (height ÷ downsample) * downsample)
+            width = min(width, raster_w - col_off)
+            height = min(height, raster_h - row_off)
+        end
+
+        out_w = max(1, width ÷ downsample)
+        out_h = max(1, height ÷ downsample)
+
+        band = ArchGDAL.getband(ds, 1)
+        buffer = Array{Float32}(undef, out_w, out_h)
+        ArchGDAL.read!(band, buffer, col_off, row_off, width, height)
+
+        nodata_value = ArchGDAL.getnodatavalue(band)
+        if nodata_value === nothing
+            nodata_value = -9999.0
+        end
+        nodata_f32 = Float32(nodata_value)
+
+        out_gt = [
+            gt[1] + col_off * res_x,
+            res_x * (width / out_w),
+            0.0,
+            gt[4] + row_off * res_y,
+            0.0,
+            res_y * (height / out_h),
+        ]
+
+        bounds_read = (
+            gt[1] + col_off * res_x,
+            gt[4] + (row_off + height) * res_y,
+            gt[1] + (col_off + width) * res_x,
+            gt[4] + row_off * res_y,
+        )
+
+        nodata_mask = @. isnan(buffer) | (buffer == nodata_f32) |
+                         (buffer < MIN_PLAUSIBLE_ELEVATION)
+        dem = @. ifelse(nodata_mask, NODATA_FILL, buffer)
+
+        # Carry the raster's own CRS, as the Python side does. The area maths
+        # below assumes geographic coordinates (degrees), which is what the
+        # project's WGS84 VRT provides.
+        crs = ArchGDAL.getproj(ds)
+    end
+
+    return DemWindow(dem, nodata_mask, out_gt, bounds_read, crs)
+end
+
+
+"""
+    pixel_dimensions_m(geotransform, center_lat)
+
+Pixel size in metres for a raster in geographic coordinates.
+
+1 degree of latitude is ~111,320 m; 1 degree of longitude is that times
+cos(latitude). Returns `(width_m, height_m, area_m2)`.
+"""
+function pixel_dimensions_m(geotransform::Vector{Float64}, center_lat::Real)
+    x_step_deg = abs(geotransform[2])
+    y_step_deg = abs(geotransform[6])
+
+    meters_per_deg_lon = METERS_PER_DEG_LAT * cos(deg2rad(center_lat))
+
+    width_m = x_step_deg * meters_per_deg_lon
+    height_m = y_step_deg * METERS_PER_DEG_LAT
+    return width_m, height_m, width_m * height_m
+end
+
+
+"""
+    crop_to_core(mask, geotransform, core_bounds)
+
+Crop a tile result to its non-overlapping core extent.
+
+Tiles are computed with an overlap so flooding can propagate across their
+boundaries; counting the padded result would count the overlap strips twice.
+Cropping to the core makes every pixel of the region belong to exactly one
+tile.
+
+Returns `(mask_core, geotransform_core, bounds_core)`.
+"""
+function crop_to_core(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64},
+                      core_bounds::Tuple)
+    nx, ny = size(mask)
+    c_min_lon, c_min_lat, c_max_lon, c_max_lat = core_bounds
+
+    col_a = (c_min_lon - geotransform[1]) / geotransform[2]
+    col_b = (c_max_lon - geotransform[1]) / geotransform[2]
+    row_a = (c_max_lat - geotransform[4]) / geotransform[6]
+    row_b = (c_min_lat - geotransform[4]) / geotransform[6]
+
+    # Half pixels always round up. Neighbouring tiles must make the same choice
+    # at a shared edge, which round-half-to-even does not guarantee.
+    nearest(x) = floor(Int, x + 0.5 + PIXEL_EDGE_TOL)
+
+    col_off = max(0, nearest(min(col_a, col_b)))
+    col_end = min(nx, nearest(max(col_a, col_b)))
+    row_off = max(0, nearest(min(row_a, row_b)))
+    row_end = min(ny, nearest(max(row_a, row_b)))
+
+    if col_end <= col_off || row_end <= row_off
+        error("Core bounds $core_bounds fall outside the tile")
+    end
+
+    sliced = mask[(col_off + 1):col_end, (row_off + 1):row_end]
+
+    gt_core = [
+        geotransform[1] + col_off * geotransform[2],
+        geotransform[2],
+        0.0,
+        geotransform[4] + row_off * geotransform[6],
+        0.0,
+        geotransform[6],
+    ]
+
+    bounds_core = (
+        gt_core[1],
+        geotransform[4] + row_end * geotransform[6],
+        geotransform[1] + col_end * geotransform[2],
+        gt_core[4],
+    )
+
+    return sliced, gt_core, bounds_core
+end

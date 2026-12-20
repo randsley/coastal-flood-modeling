@@ -11,28 +11,16 @@ or from where the DGT DEM coverage simply stops, by reporting:
    level. A perimeter that mostly abuts NoData means the edges are the limit of
    DEM coverage, not a flooding artefact.
 
-Usage:
-    python check_dem_coverage.py [vrt] [mosaic_vrt]
+Run it with `coastal-flood coverage --config scenario.toml`.
 """
 
 import os
 import re
-import sys
 
 import numpy as np
 
-from Simul_corrected import (
-    compute_thresholds,
-    connected_flood,
-    read_dem_window,
-)
-
-DEFAULT_VRT = "portugal_coast_wgs84.vrt"
-DEFAULT_MOSAIC = "portugal_coast_mosaic.vrt"
-
-# The region and scenario the figures are quoted for.
-REGION = (-8.90, 40.55, -8.60, 41.87)
-TIDE_ZH, SURGE, SLR = 3.8, 0.6, 1.13
+from .dem import read_dem_window
+from .flood import connected_flood
 
 # Coarse enough to sweep 150 km of coastline in seconds.
 DOWNSAMPLE = 16
@@ -88,19 +76,17 @@ def report_tile_footprint(mosaic_vrt):
         print("  " + ", ".join(f"{c}{r}" for c, r in holes[:20]))
 
 
-def report_flood_perimeter(vrt_path):
+def report_flood_perimeter(vrt_path, bounds, flood_threshold):
     """Report what the gross flood extent borders on."""
-    levels = compute_thresholds(TIDE_ZH, SURGE, SLR)
-
-    print(f"Reading {vrt_path} over {REGION} at downsample={DOWNSAMPLE}...")
+    print(f"Reading {vrt_path} over {bounds} at downsample={DOWNSAMPLE}...")
     dem, nodata_mask, transform, bounds_read, _ = read_dem_window(
-        vrt_path, REGION, downsample=DOWNSAMPLE
+        vrt_path, bounds, downsample=DOWNSAMPLE
     )
     print(f"  Grid: {dem.shape[1]} x {dem.shape[0]} px")
     print(f"  NoData: {nodata_mask.mean() * 100:.1f}% of the window")
 
-    flooded = connected_flood(dem, levels["flood_threshold"], nodata_mask)
-    print(f"  Gross flooded (below {levels['flood_threshold']:.2f} m NMM "
+    flooded = connected_flood(dem, flood_threshold, nodata_mask)
+    print(f"  Gross flooded (below {flood_threshold:.2f} m NMM "
           "and connected): "
           f"{flooded.mean() * 100:.1f}% of the window")
 
@@ -149,22 +135,3 @@ def report_flood_perimeter(vrt_path):
           "thresholding artefact.")
 
     return flooded, nodata_mask
-
-
-if __name__ == "__main__":
-    vrt_path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_VRT
-    mosaic_vrt = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_MOSAIC
-
-    print("=" * 70)
-    print("DEM COVERAGE DIAGNOSTIC")
-    print("=" * 70)
-    report_tile_footprint(mosaic_vrt)
-
-    if not os.path.isfile(vrt_path):
-        print(f"\nError: {vrt_path} not found. Run makeVRT.py first.")
-        sys.exit(1)
-
-    print("")
-    print("=" * 70)
-    report_flood_perimeter(vrt_path)
-    print("=" * 70)
