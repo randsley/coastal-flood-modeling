@@ -1,10 +1,11 @@
 """
 Compare the two implementations' rasters: compare.py PYTHON_DIR JULIA_DIR
 
-Pixels, CRS, dtype and NoData value must be identical, and the geotransforms
+Pixels, CRS, dtype, NoData value and the tags with the thresholds and areas
+must be identical, and the geotransforms
 must agree to 1e-12 degrees (about 0.1 micrometre), which allows only for
-floating-point rounding. File bytes are not compared: compression and tags may
-legitimately differ between writers.
+floating-point rounding. File bytes are not compared: compression and layout
+may legitimately differ between writers.
 """
 
 import sys
@@ -22,6 +23,10 @@ def differences(python_file, julia_file):
         for name in ("shape", "count", "dtypes", "nodata", "crs"):
             if getattr(a, name) != getattr(b, name):
                 found.append(f"{name}: {getattr(a, name)} != {getattr(b, name)}")
+        tags_a, tags_b = a.tags(), b.tags()
+        for key in sorted(tags_a.keys() | tags_b.keys()):
+            if tags_a.get(key) != tags_b.get(key):
+                found.append(f"tag {key}: {tags_a.get(key)} != {tags_b.get(key)}")
         offset = np.abs(np.subtract(a.transform[:6], b.transform[:6])).max()
         if not offset <= TRANSFORM_TOLERANCE_DEG:
             found.append(f"transform differs by up to {offset:g} degrees")

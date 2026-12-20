@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Julia](https://img.shields.io/badge/Julia-1.10+-purple.svg)](https://julialang.org/)
-[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![GitHub Stars](https://img.shields.io/github/stars/randsley/coastal-flood-modeling?style=social)](https://github.com/randsley/coastal-flood-modeling/stargazers)
 [![GitHub Issues](https://img.shields.io/github/issues/randsley/coastal-flood-modeling)](https://github.com/randsley/coastal-flood-modeling/issues)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.18186744-blue)](https://doi.org/10.5281/zenodo.18186744)
@@ -24,7 +24,7 @@ High-resolution coastal flood modeling for Portuguese coastal zones using 50cm D
 - [Baseline water, and what "flooded area" means](#baseline-water-and-what-flooded-area-means)
 - [Output Files](#output-files)
 - [Example Results](#example-results)
-- [Main Scripts](#main-scripts)
+- [Repository Layout](#repository-layout)
 - [Performance Tips](#performance-tips)
 - [Troubleshooting](#troubleshooting)
 - [Tiling Guide](#tiling-guide)
@@ -36,105 +36,102 @@ High-resolution coastal flood modeling for Portuguese coastal zones using 50cm D
 
 ## Overview
 
-This system implements **connected morphological flooding algorithms** to simulate coastal inundation under various sea level scenarios. Unlike simple "bathtub" models, it uses morphological reconstruction to ensure only **hydrologically-connected** areas are identified as flooded.
+This system implements **connected morphological flooding algorithms** to simulate coastal inundation under various sea level scenarios. Unlike simple "bathtub" models, it follows the water from the sea to ensure only **hydrologically-connected** areas are identified as flooded.
 
 The headline figure is **newly inundated land**: the scenario extent minus the water that is already there today. The DGT DEM covers the sea surface as well as the land, so an unsubtracted extent counts the Atlantic and the Ria de Aveiro as "flooded" and overstates the land at risk by roughly a factor of seven.
 
 ### Key Features
 
 - **High Resolution**: 50cm DEM resolution for detailed flood mapping
-- **Hydrologically Connected**: Uses morphological erosion to prevent isolated depressions from incorrectly appearing flooded
+- **Hydrologically Connected**: Isolated depressions below the water level stay dry
 - **Net vs. gross**: a present-day baseline water mask separates new inundation from existing water, and both figures are reported
 - **Large Area Support**: Tiled processing for regions >150 km coastline, with each pixel counted exactly once
 - **Multiple Outputs**: Classified GeoTIFF for GIS analysis, interactive HTML maps for visualization
 - **Dual Implementation**: Python and Julia versions, reading the same pixels through the same GDAL calls
-- **Tested**: synthetic-DEM test suites in both languages (`test_flood_simulation.py`, `test_flood_simulation.jl`)
+- **Tested**: synthetic-DEM test suites in both languages, and a check that their outputs are identical, on every change
 
 ---
 
 ## Parity Between Python and Julia
 
-Both Python and Julia implementations now have full feature parity:
+The Python package `coastal_flood` and the Julia package `CoastalFlood` have the same functions and read the same scenario files:
 - Identical flood algorithms, baseline definition, tiling and outputs (GeoTIFF, HTML maps, statistics)
 - Both read the DEM through the same windowed, decimated GDAL call, so they see exactly the same pixels; the two differ only in array layout (Python is row-major `(lat, lon)`, Julia is `(lon, lat)`)
-- Minor differences: HTML map rendering (Pillow for Python, FileIO/ImageIO for Julia)
+- Continuous integration runs both on the same DEMs (`parity/`) and requires identical pixels, georeferencing and areas
+- Python also has the data-preparation commands; Julia also has `plot_results`, for use with Makie
 - Choose either language based on your workflow or performance needs
 
 ## Quick Start
 
-### Small Areas (< 50 km coastline)
+A run is described by a scenario file, which both languages read. Two examples are in `scenarios/`: `espinho.toml`, a single region at 50 cm, and `caminha_aveiro.toml`, about 150 km of coast in tiles. Once the [input VRT](#data-setup) is in place:
 
-**Julia (Recommended):**
+**Python** (with [uv](https://docs.astral.sh/uv/), which installs everything needed on first use):
 ```bash
-julia simul_flood.jl
+uv run coastal-flood run --config scenarios/espinho.toml
 ```
 
-**Python:**
+**Julia:**
 ```bash
-python Simul_corrected.py
+julia --project=. -e 'using Pkg; Pkg.instantiate()'   # first time only
+julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
 ```
 
-### Large Areas (> 50 km coastline)
-
-For large regions like Caminha to Aveiro (~150 km):
-
-```bash
-julia simul_flood_tiled.jl     # writes tiles_output_julia/
-python Simul_tiled.py          # writes tiles_output/
-```
-
-This automatically:
+A single region writes `flood.tif` and `flood.html`. For a region longer than about 50 km, use a scenario with a `[tiles]` table. It then:
 - Divides the region into manageable tiles (~16.5 km cores)
 - Runs one coarse whole-region connectivity pass, so tile borders only admit water where water really reaches
 - Processes each tile with 500 m of overlap for flood connectivity, then crops it to its non-overlapping core
-- Generates individual GeoTIFFs and HTML maps per tile
+- Writes `tile_NNN.tif` and `tile_NNN.html` per tile, and `tile_index.html` showing the grid
 - Reports regional totals with every pixel counted once
-- Creates a merged VRT for QGIS viewing
+- Writes `merged.vrt`, the whole region as one layer for QGIS
 
-Both run at `downsample=4` (~2 m) by default, because the 50 cm VRT over this region is 1.8 × 10¹⁰ pixels.
+`--output DIR` overrides the output directory named in the file, for example to keep the two languages' results apart.
+
+The Caminha→Aveiro scenario runs at `downsample=4` (~2 m), because the 50 cm VRT over this region is 1.8 × 10¹⁰ pixels.
 
 ## Installation
 
-### Prerequisites
+**Python 3.12 or later.** `uv run` and `uv sync` create an isolated environment in `.venv/`. Without uv, use `python -m pip install .` in an environment of your own.
 
-**Julia Dependencies:**
-```julia
-using Pkg
-Pkg.add(["Rasters", "ArchGDAL", "ImageMorphology", "Statistics"])
-Pkg.add(["FileIO", "ImageIO", "ColorTypes"])  # For HTML maps
-Pkg.add("GLMakie")  # Optional: for interactive plotting
-```
+**Julia 1.10 or later.** `Pkg.instantiate()`, as above, installs the dependencies. For `plot_results`, also load a Makie backend such as GLMakie.
 
-**Python Dependencies:**
-```bash
-pip install rasterio numpy scikit-image Pillow
-```
-
-`Pillow` is optional (without it, HTML maps fall back to a rectangle overlay). The GDAL Python bindings (`osgeo`) are optional too, and only speed up VRT merging — `merge_tiles_to_vrt` writes the mosaic VRT itself when they are missing. A GeoPackage or shapefile water-mask polygon additionally needs one of `geopandas`, `fiona` or `osgeo`; GeoJSON needs nothing extra.
+A GeoPackage or shapefile water-mask polygon additionally needs `geopandas` or `fiona` in Python; GeoJSON needs nothing extra.
 
 ### Data Setup
 
 **Note**: DEM data files are not included in this repository due to size constraints.
 
-1. **Obtain DEM data**:
-   - Download 50cm resolution DEM tiles from [DGT (Direção-Geral do Território)](https://www.dgterritorio.gov.pt/)
-   - Look for MDT-50cm-*.tif files covering your area of interest
-   - Place tiles in the `DEM/` directory
+1. **Download the DEM tiles** from DGT's [Centro de Dados](https://cdd.dgterritorio.gov.pt/), collection `MDT-50cm`. Searching is open, but downloading needs a free account. The website handles small areas; for larger ones, the community tool [dgtcd_downer](https://github.com/qgispt/dgtcd_downer) (not affiliated with DGT or this project) downloads every tile in a bounding box:
+   ```bash
+   curl -LO https://raw.githubusercontent.com/qgispt/dgtcd_downer/main/dgtcd_downer.py
+   uv run --no-project --with requests python dgtcd_downer.py \
+     --bbox "-8.70 40.95 -8.60 41.03" --username YOUR_EMAIL \
+     -c MDT-50cm --output-dir DEM
+   ```
+   It asks for the password, and skips files it already has, so an interrupted download can be resumed. The bounding box is the scenario's `bounds`. In December 2026 the Espinho scenario needed 53 tiles (0.8 GB) and Caminha→Aveiro 2,057 tiles (33.7 GB).
+
+   DGT revises tiles, and the tool keeps the old file next to the new one. Delete superseded versions (`_v01`, `_v02`, ...) before building the mosaic, and note the download date with your results.
 
 2. **Build VRT files**:
    ```bash
-   python makeVRT.py
+   uv run --with "gdal==$(gdal-config --version)" coastal-flood build-vrt DEM/MDT-50cm
    ```
+   This needs an installed GDAL library, because its Python bindings are built against it.
    This creates:
    - `portugal_coast_mosaic.vrt` - Native projection
    - `portugal_coast_wgs84.vrt` - WGS84 for web visualization
 
 ## Usage
 
+### Scenario Files
+
+`scenarios/espinho.toml` documents every setting. Relative paths are relative to the file, and a misspelt setting is an error. Copy it to describe your own region; `datum_offset` in particular depends on the place.
+
 ### Basic Simulation
 
+The functions behind the command can also be called directly:
+
 ```julia
-include("simul_flood.jl")
+using CoastalFlood
 
 # Define region and scenario
 bounds = (-8.70, 40.95, -8.60, 41.03)  # (min_lon, min_lat, max_lon, max_lat)
@@ -144,7 +141,7 @@ slr = 1.13       # Sea level rise (m)
 
 # Run simulation. The baseline defaults to today's HAT with no surge and no
 # SLR; pass baseline_tide_zh to change it.
-result, gt, metadata = run_simulation_on_vrt(
+mask, geotransform, metadata = run_simulation_on_vrt(
     "portugal_coast_wgs84.vrt",
     tide_zh, surge, slr, bounds
 )
@@ -154,14 +151,14 @@ metadata["baseline_area_km2"]        # water that is already there
 metadata["flooded_area_gross_km2"]   # new + baseline
 
 # Save outputs (0 = dry, 1 = newly inundated land, 2 = baseline water)
-save_flood_geotiff(result, "flood_output.tif")
-save_html_map(result, "flood_map.html", metadata)
+save_flood_geotiff(mask, geotransform, metadata, "flood_output.tif")
+save_html_map(mask, metadata, "flood_map.html")
 ```
 
 The Python equivalent is the same call with keyword syntax:
 
 ```python
-from Simul_corrected import run_simulation_on_vrt, save_flood_geotiff, save_html_map
+from coastal_flood import run_simulation_on_vrt, save_flood_geotiff, save_html_map
 
 flood_mask, transform, metadata = run_simulation_on_vrt(
     "portugal_coast_wgs84.vrt", 3.8, 0.6, 1.13,
@@ -195,7 +192,7 @@ GeoJSON works out of the box in both languages. GeoPackage and shapefile work in
 ### Tiled Processing for Large Regions
 
 ```julia
-include("simul_flood_tiled.jl")
+using CoastalFlood
 
 # Define large region
 bounds = (-8.90, 40.55, -8.60, 41.87)  # Caminha to Aveiro
@@ -241,18 +238,17 @@ See [TILING_GUIDE.md](TILING_GUIDE.md) for more on tiling and datum handling.
 
 ### Connected Morphological Flooding
 
-1. **Seed Creation**: Interior pixels set to maximum elevation, boundaries at actual elevation
-2. **Threshold Application**: Pixels below flood threshold remain as max elevation in seed
-3. **Morphological Erosion**: Reconstructs only hydrologically-connected areas below threshold
-4. **Result**: Boolean mask of the connected area below the threshold
+1. **Sources**: water enters at the edge of the window, and where low ground meets the outside of the DEM coverage
+2. **Spreading**: from there it reaches every pixel below the threshold that is connected through other such pixels, including across corners
+3. **Result**: Boolean mask of the connected area below the threshold
 
-This ensures flooding propagates from the boundaries only, preventing isolated depressions from appearing flooded. When the window is a tile of a larger region, `border_allowed` restricts which boundary pixels may act as a source — see [Tiling](#tiling-counting-each-pixel-once).
+The result is the same as that of a thresholded morphological reconstruction by erosion, which earlier versions computed, and takes a fraction of the time. When the window is a tile of a larger region, `border_allowed` restricts which boundary pixels may act as a source — see [Tiling](#tiling-counting-each-pixel-once).
 
 Two such passes, scenario and baseline, are combined into the classified output described next.
 
 ### Baseline water, and what "flooded area" means
 
-The reconstruction above answers "what is below the water level and connected to the sea". Applied to a DGT DEM that includes the water surface, the answer contains the Atlantic and the Ria de Aveiro, which are not land at risk. So two passes are run over the same DEM:
+The flooding above answers "what is below the water level and connected to the sea". Applied to a DGT DEM that includes the water surface, the answer contains the Atlantic and the Ria de Aveiro, which are not land at risk. So two passes are run over the same DEM:
 
 | Pass | Threshold (NMM) | Meaning |
 |------|-----------------|---------|
@@ -278,7 +274,7 @@ Two things go wrong if a region is simply chopped into tiles:
 1. **Overlap double counting.** Tiles are padded by `overlap` on each interior side so flooding can cross their boundaries, which means neighbours share a strip twice the overlap wide. Each tile is therefore cropped to its non-overlapping `core` before anything is saved or counted. Cores partition the region exactly, so the total is exact.
 2. **False seeding from tile edges.** A tile's border is an artefact of tiling, not coastline. Seeding water from all of it floods every closed basin the border happens to cut through — around Aveiro, salt pans and drainage basins. Before the tiles are processed, one cheap connected-flooding pass is run over the *whole* region at a coarse resolution (`global_seed_downsample`, default 16); a tile's border may then only admit water where that pass says water genuinely reaches. The coarse masks are dilated by one coarse pixel so a narrow connection is not lost.
 
-With both fixes, a tiled run reproduces a single-pass run pixel for pixel; this is asserted by the test suites.
+When the coarse pass runs at the same resolution as the tiles, a tiled run reproduces a single-pass run pixel for pixel; this is asserted by the test suites. A coarser pass is an approximation: it can miss a connection narrower than its grid or admit water just beyond one, so a few pixels near tile borders may differ. Lower `global_seed_downsample` to reduce the difference.
 
 ### Resolution
 
@@ -322,12 +318,12 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 ## Example Results
 
 ![Espinho flood map](docs/images/espinho_flood_map.png)
-*`espinho_flood_result.html` at native 50 cm: **red** is newly inundated land,
+*The Espinho scenario's `flood.html` at native 50 cm: **red** is newly inundated land,
 **blue** is water already there today. The straight-edged blue rectangles
 offshore are the limit of DGT tile coverage, not flooding — see
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).*
 
-The same run also writes `espinho_flood_result.tif`, a classified GeoTIFF
+The same run also writes `flood.tif`, a classified GeoTIFF
 (`0` dry, `1` newly inundated land, `2` baseline water) for QGIS or ArcGIS.
 
 **Scenario**: HAT (3.8 m ZH) + 50-year surge (0.6 m) + 2100 SLR (1.13 m)
@@ -344,8 +340,8 @@ gross                = (connected below 3.53 m NMM)          <- includes the sea
 baseline water       = (connected below 1.80 m NMM)
 ```
 
-Both passes seed from the sea and use morphological reconstruction, so neither
-includes closed depressions. Areas are computed in m²/km² with a
+Both passes follow the water from the sea, so neither includes closed
+depressions. Areas are computed in m²/km² with a
 latitude-dependent longitude scale.
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
@@ -387,52 +383,28 @@ difference between 50 cm and 2 m turned out to be negligible, but that is a
 result for this site and scenario, not a guarantee. Always quote the resolution
 alongside the area.
 
-## Main Scripts
+## Repository Layout
 
-| Script                     | Language | Purpose                                                   |
-|----------------------------|----------|-----------------------------------------------------------|
-| `makeVRT.py`               | Python   | Build VRT mosaics from DEM tiles, reproject for web/QGIS  |
-| `Simul_corrected.py`       | Python   | Main single-region flood simulation                       |
-| `Simul_tiled.py`           | Python   | Tiled flood simulation for large regions                  |
-| `simul_flood.jl`           | Julia    | Main single-region flood simulation                       |
-| `simul_flood_tiled.jl`     | Julia    | Tiled flood simulation for large regions                  |
-| `regenerate_html_maps.jl`  | Julia    | Utility: regenerate per-tile HTML maps                    |
-| `check_dem_coverage.py`    | Python   | Diagnose the rectangular edges in the output (see below)  |
-| `test_flood_simulation.py` | Python   | Test suite, synthetic DEM, no DGT data needed             |
-| `test_flood_simulation.jl` | Julia    | The same tests for the Julia implementation               |
+```
+.
+├── python/
+│   ├── coastal_flood/    # Python package
+│   └── tests/
+├── src/                  # Julia package (CoastalFlood)
+├── ext/                  # plot_results, loaded together with Makie
+├── test/                 # Julia tests
+├── bin/coastal_flood.jl  # Julia command line
+├── scenarios/            # Example scenario files
+├── parity/               # Check that both languages give identical output
+├── pyproject.toml        # Python package metadata
+└── Project.toml          # Julia package metadata
+```
 
 Run the tests with:
 
 ```bash
-python test_flood_simulation.py
-julia --project=. -e 'using Pkg; Pkg.instantiate()'   # first time only
-julia --project=. test_flood_simulation.jl
-```
-
-## File Structure
-
-```
-.
-├── simul_flood.jl              # Main Julia implementation
-├── simul_flood_tiled.jl        # Tiled processing for large areas
-├── Simul_corrected.py          # Python implementation
-├── Simul_tiled.py              # Python tiled implementation
-├── makeVRT.py                  # VRT file builder
-├── regenerate_html_maps.jl     # Utility to regenerate per-tile HTML maps
-├── check_dem_coverage.py       # Diagnose the rectangular coverage edges
-├── test_flood_simulation.py    # Python test suite (synthetic DEM)
-├── test_flood_simulation.jl    # Julia test suite (synthetic DEM)
-├── DEM50cm/                    # 50cm resolution DEM tiles
-├── DEM2m/                      # 2m resolution DEM tiles
-├── tiles_output/               # Tiled simulation outputs (Python)
-│   ├── tile_001.tif           # Individual tile GeoTIFFs, cropped to core
-│   ├── tile_001.html          # Individual tile HTML maps
-│   └── ...
-├── tiles_output_julia/         # Tiled simulation outputs (Julia)
-├── merged_flood_*.vrt          # Merged VRT mosaics
-├── tile_index.html            # Tile grid reference map
-├── CLAUDE.md                  # Project guidance for AI assistants
-└── README.md                  # This file
+uv run pytest
+julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
 DEM directories and all generated rasters, HTML and VRT files are gitignored.
@@ -446,7 +418,7 @@ DEM directories and all generated rasters, HTML and VRT files are gitignored.
 - **Overlap**: 500m minimum for hydrological connectivity
 - **Resolution**: at 50 cm a 0.15° tile is ~1.1 × 10⁹ pixels and needs well over 10 GB. Use `downsample` to trade resolution for memory: `downsample=4` (~2 m) cuts the pixel count by 16.
 
-Rough budget per pass: `pixels × 4 bytes` for the DEM, and about three such arrays live at once during reconstruction.
+Budget at least `pixels × 12 bytes` per window: the DEM and the working arrays of the flooding pass.
 
 ### Recommended Tile Sizes
 - **Standard**: 0.15° (~16.5 km) - good balance
@@ -464,10 +436,7 @@ See [TILING_GUIDE.md](TILING_GUIDE.md) for:
 ## Troubleshooting
 
 ### Memory Errors
-If you encounter "required memory greater than system memory" errors:
-- The system automatically disables memory checking (`Rasters.checkmem!(false)`)
-- Uses lazy loading with `view()` for efficient subsetting
-- If issues persist, reduce tile size
+Raise `downsample`, or split the region into tiles, or use smaller tiles.
 
 ### Missing Data Handling
 - DGT DEMs use -9999 or metadata nodata values (the WGS84 VRT built here reports -999)
@@ -480,7 +449,7 @@ The flooded extent has straight, stair-stepped edges offshore and the occasional
 
 The DGT tiles are 1 km squares and the mosaic covers only a coastal strip, so the data simply stops offshore on the tile grid; a few individual tiles are also absent from the download. Outside coverage the VRT returns NoData, which is mapped to 9999 m and therefore never floods — correct behaviour, with an artificial-looking straight edge where the flooded sea meets the uncovered sea.
 
-Run `python check_dem_coverage.py` to print the tile footprint and a breakdown of what the flood perimeter borders on. Over the Caminha→Aveiro region it reports 819 DGT tiles present out of the 3450 that would fill the bounding rectangle (23.7%), exactly two missing tiles enclosed by coverage (grid cells 144513 and 142541), and a gross flood perimeter of which **19.2% abuts NoData** and 80.8% abuts dry land. The NoData share is the straight offshore edge; the rest is real shoreline.
+Run `uv run coastal-flood coverage --config scenarios/caminha_aveiro.toml --mosaic portugal_coast_mosaic.vrt` to print the tile footprint and a breakdown of what the flood perimeter borders on. Over the Caminha→Aveiro region it reports 819 DGT tiles present out of the 3450 that would fill the bounding rectangle (23.7%), exactly two missing tiles enclosed by coverage (grid cells 144513 and 142541), and a gross flood perimeter of which **19.2% abuts NoData** and 80.8% abuts dry land. The NoData share is the straight offshore edge; the rest is real shoreline.
 
 The fix, if the edges matter for your map, is to download the missing DGT tiles or to clip the output to a coastline polygon.
 
@@ -488,11 +457,6 @@ The same coverage limit is why water is seeded from the edge of coverage and not
 
 ### Flooded area looks far too large
 Check which figure you are reading. `flooded_area_gross_km2` includes the sea and the estuaries. The land-at-risk figure is `flooded_area_new_km2`.
-
-### HTML Map Issues
-- Requires `FileIO`, `ImageIO`, `ColorTypes` packages for pixel-perfect overlays
-- Falls back to rectangle overlay if packages missing
-- Install with: `using Pkg; Pkg.add(["FileIO", "ImageIO", "ColorTypes"])`
 
 ## Citation
 
@@ -518,8 +482,7 @@ extents and are not comparable with later releases.
 
 ### Additional Citations
 
-- **DEM Data**: DGT (Direção-Geral do Território) - 50cm resolution Digital Elevation Models
-- **Morphological Flooding Algorithm**: Based on scikit-image morphological reconstruction (Python) and ImageMorphology.jl (Julia)
+- **DEM data**: Fonte: Direção-Geral do Território (DGT), [Dados LiDAR de Portugal continental](https://snig.dgterritorio.gov.pt/rndg/srv/api/records/077a8c94-8b46-4a8a-8796-0d7fc4662f0c/formatters/xml), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The flood maps and figures here are derived from these data: the tiles were mosaicked, reprojected to WGS84 and classified by flood level. Keep this attribution when you share results made with them.
 
 ## License
 
@@ -558,9 +521,8 @@ Email: nigel.randsley@protonmail.com
 
 - DGT for providing high-resolution DEM data
 - Portuguese coastal authorities for tidal datum information
-- Rasters.jl and scikit-image communities
+- The GDAL, Rasterio, SciPy and ArchGDAL.jl communities
 
 ---
 
-**Last Updated**: January 2026
-**Tested with**: Julia 1.10+, Python 3.8+
+**Tested with**: Julia 1.10+, Python 3.12+

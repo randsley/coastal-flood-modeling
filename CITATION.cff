@@ -37,13 +37,13 @@ references:
       - name: "Direção-Geral do Território (DGT)"
     abstract: "High-resolution Digital Elevation Models for Portugal"
   - type: software
-    title: "scikit-image"
-    repository-code: "https://github.com/scikit-image/scikit-image"
-    abstract: "Image processing algorithms for morphological reconstruction"
+    title: "SciPy"
+    repository-code: "https://github.com/scipy/scipy"
+    abstract: "Connected-component labelling in the Python implementation"
   - type: software
-    title: "ImageMorphology.jl"
-    repository-code: "https://github.com/JuliaImages/ImageMorphology.jl"
-    abstract: "Julia implementation of morphological reconstruction"
+    title: "ArchGDAL.jl"
+    repository-code: "https://github.com/yeesian/ArchGDAL.jl"
+    abstract: "Raster input and output in the Julia implementation"
   - type: article
     title: "Coastal Flooding Hazards in Northern Portugal: A Practical Large-Scale Evaluation of Total Water Levels and Swash Regimes"
     authors:

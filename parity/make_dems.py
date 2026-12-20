@@ -1,7 +1,6 @@
-"""Write the synthetic DEMs of the parity check: make_dems.py OUTPUT_DIR"""
+"""Write the synthetic DEMs of the parity check to parity/dems/."""
 
-import os
-import sys
+from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -66,7 +65,7 @@ def write(path, dem):
 
 
 if __name__ == "__main__":
-    out = sys.argv[1]
-    os.makedirs(out, exist_ok=True)
-    write(os.path.join(out, "layout.tif"), layout())
-    write(os.path.join(out, "rough.tif"), rough())
+    out = Path(__file__).parent / "dems"
+    out.mkdir(exist_ok=True)
+    write(out / "layout.tif", layout())
+    write(out / "rough.tif", rough())

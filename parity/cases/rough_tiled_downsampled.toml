@@ -1,0 +1,20 @@
+# Decimated tiles whose edges fall inside output pixels.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_tiled_downsampled"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+downsample = 2
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.8
+
+[tiles]
+size = 0.013
+overlap = 0.002
+global_seed_downsample = 8

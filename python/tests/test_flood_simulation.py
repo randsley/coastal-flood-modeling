@@ -7,9 +7,10 @@ Runs against a small synthetic DEM so it needs no DGT data:
     (b) sea pixels are excluded from the net figure;
     (c) net + baseline <= gross;
     (d) the generated HTML files decode as UTF-8;
-    (e) the tiled total counts each pixel once.
+    (e) the tiled total counts each pixel once;
+    (f) the sea enters where the DEM coverage ends.
 
-Run with `python test_flood_simulation.py` or `pytest test_flood_simulation.py`.
+Run with `uv run pytest`.
 """
 
 import os
@@ -17,20 +18,20 @@ import tempfile
 
 import numpy as np
 import rasterio
-from rasterio.transform import from_origin
-
-from Simul_corrected import (
+from coastal_flood import (
     CLASS_BASELINE,
     CLASS_DRY,
     CLASS_NEW,
     connected_flood,
     create_tiles,
     crop_to_core,
+    merge_tiles_to_vrt,
     process_tiles,
     run_simulation_on_vrt,
     save_html_map,
     summarize_mask,
 )
+from rasterio.transform import from_origin
 
 # Scenario used throughout: datum offset 0 keeps thresholds equal to the tide
 # values, so the synthetic elevations can be read directly.
@@ -116,8 +117,6 @@ def test_disconnected_pond_is_not_flooded():
         bathtub = dem_values < meta["flood_threshold"]
         assert bathtub[POND].all(), "sanity check: pond is below the threshold"
 
-    print("PASS (a) disconnected pond is not flooded")
-
 
 def test_connected_flood_reaches_only_the_coast():
     dem = np.full((40, 40), 10.0, dtype=np.float32)
@@ -130,7 +129,15 @@ def test_connected_flood_reaches_only_the_coast():
     assert flooded[:, :10].all(), "sea must flood"
     assert flooded[:, 10:15].all(), "low strip must flood at 1.5 m"
     assert not flooded[20:25, 30:35].any(), "isolated pond must not flood"
-    print("PASS     connected_flood floods only what the sea reaches")
+
+
+def test_water_passes_between_pixels_sharing_a_corner():
+    dem = np.full((20, 20), 10.0, dtype=np.float32)
+    dem[:, :5] = -5.0
+    np.fill_diagonal(dem[5:15, 5:15], 1.0)
+    flooded = connected_flood(dem, SCENARIO_TIDE)
+    assert not flooded[0:4, 5:].any()
+    assert flooded.sum() == 20 * 5 + 10
 
 
 # ---------------------------------------------------------------------------
@@ -160,7 +167,6 @@ def test_sea_is_excluded_from_net():
         # because the sea dominates the window.
         assert meta["flooded_area_new_km2"] < meta["flooded_area_gross_km2"]
         assert meta["pixels_baseline"] >= SEA_END * 118
-    print("PASS (b) sea pixels are excluded from the net figure")
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +187,6 @@ def test_net_plus_baseline_not_more_than_gross():
         )
         assert meta["pixels_new"] + meta["pixels_baseline"] == meta["pixels_gross"]
         assert set(np.unique(mask)) <= {CLASS_DRY, CLASS_NEW, CLASS_BASELINE}
-    print("PASS (c) net + baseline <= gross")
 
 
 def test_areas_are_in_real_world_units():
@@ -198,7 +203,6 @@ def test_areas_are_in_real_world_units():
 
         expected_new = meta["pixels_new"] * width_m * height_m / 1e6
         assert abs(meta["flooded_area_new_km2"] - expected_new) < 1e-9
-    print("PASS     areas are computed in m² / km², not deg²")
 
 
 def write_water_polygon(path):
@@ -246,7 +250,6 @@ def test_polygon_baseline_is_optional_and_works():
         # And it agrees with the DEM-derived baseline on this geometry.
         _, _, dem_based = run_on_synthetic(path)
         assert meta["pixels_baseline"] == dem_based["pixels_baseline"]
-    print("PASS     polygon baseline works and stays optional")
 
 
 def test_baseline_parameter_changes_the_split():
@@ -264,7 +267,6 @@ def test_baseline_parameter_changes_the_split():
         # Gross depends only on the scenario, so it must not move.
         assert abs(high["flooded_area_gross_km2"]
                    - low["flooded_area_gross_km2"]) < 1e-9
-    print("PASS     baseline definition is a parameter")
 
 
 # ---------------------------------------------------------------------------
@@ -292,27 +294,6 @@ def test_html_is_utf8():
         # And the bytes really are UTF-8, not cp1252: 'km²' is 6b 6d c2 b2.
         assert b'km\xc2\xb2' in raw
         assert b'km\xb2' not in raw.replace(b'km\xc2\xb2', b'')
-    print("PASS (d) HTML files decode as UTF-8")
-
-
-def test_repository_html_is_utf8():
-    """Any HTML already in the working tree must decode as UTF-8 too."""
-    checked = 0
-    bad = []
-    for directory in ('.', 'tiles_output'):
-        if not os.path.isdir(directory):
-            continue
-        for name in sorted(os.listdir(directory)):
-            if not name.endswith('.html') or name.startswith('._'):
-                continue
-            path = os.path.join(directory, name)
-            checked += 1
-            try:
-                open(path, 'rb').read().decode('utf-8')
-            except UnicodeDecodeError as e:
-                bad.append(f"{path}: {e}")
-    assert not bad, "HTML files that are not valid UTF-8:\n" + "\n".join(bad)
-    print(f"PASS (d) {checked} HTML file(s) in the working tree decode as UTF-8")
 
 
 # ---------------------------------------------------------------------------
@@ -347,7 +328,6 @@ def test_tiles_cover_the_region_without_overlap():
     for t in tiles:
         assert t.core[2] > t.core[0] and t.core[3] > t.core[1], t
     assert [t.index for t in tiles] == list(range(1, len(tiles) + 1))
-    print("PASS (e) tile cores tile the region exactly, padded extents overlap")
 
 
 def test_tiled_total_matches_single_pass():
@@ -380,7 +360,7 @@ def test_tiled_total_matches_single_pass():
 
         # The pond straddles tile boundaries. Seeding from every tile border
         # would flood it; the coarse global pass must keep it dry.
-        for mask_core, meta_core, tile in results:
+        for mask_core, _, _ in results:
             assert mask_core is not None
         assert totals["pixels_baseline"] == single["pixels_baseline"], (
             "a closed basin cut by a tile edge must not be flooded from that "
@@ -404,7 +384,6 @@ def test_tiled_total_matches_single_pass():
         assert totals["naive_gross_km2"] > totals["gross_km2"], (
             "summing the padded tiles should over-count the overlap strips"
         )
-    print("PASS (e) tiled total counts each pixel once")
 
 
 def test_tiles_reproduce_single_pass_pixel_for_pixel():
@@ -448,7 +427,26 @@ def test_tiles_reproduce_single_pass_pixel_for_pixel():
 
             assert np.all(covered == 1), "every pixel belongs to one tile"
             assert np.array_equal(mosaic, single), f"downsample={downsample}"
-    print("PASS (e) tiles reproduce the single pass pixel for pixel")
+
+
+def test_merged_vrt_matches_single_pass():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "dem.tif")
+        make_synthetic_dem(path)
+        single, _, _ = run_on_synthetic(path)
+
+        bounds = (ORIGIN_LON, ORIGIN_LAT - 120 * PIXEL_DEG,
+                  ORIGIN_LON + 160 * PIXEL_DEG, ORIGIN_LAT)
+        tiles = create_tiles(bounds, 0.004, overlap=0.0005)
+        process_tiles(
+            path, tiles, SCENARIO_TIDE, 0.0, 0.0, output_dir=tmp,
+            datum_offset=DATUM_OFFSET, baseline_tide_zh=BASELINE_TIDE,
+            save_individual_maps=False, global_seed_downsample=1)
+        vrt = os.path.join(tmp, "merged.vrt")
+        merge_tiles_to_vrt(
+            [os.path.join(tmp, f"tile_{t.index:03d}.tif") for t in tiles], vrt)
+        with rasterio.open(vrt) as src:
+            assert np.array_equal(src.read(1), single)
 
 
 def test_crop_to_core_selects_the_right_window():
@@ -469,7 +467,6 @@ def test_crop_to_core_selects_the_right_window():
     stats = summarize_mask(cropped, cropped_transform, cropped_bounds)
     assert stats["pixels_new"] == 400
     assert summarize_mask(mask, transform, bounds)["pixels_new"] == 400
-    print("PASS     crop_to_core selects the core window")
 
 
 # ---------------------------------------------------------------------------
@@ -504,7 +501,6 @@ def test_sea_seeds_through_the_coverage_boundary():
     assert flooded[1:-1, 15:20].all(), "the low coast behind it must flood"
     assert not flooded[:, 20:].any(), "upland must stay dry"
     assert not flooded[nodata].any(), "NoData is not flooded, it is unknown"
-    print("PASS (f) sea seeds through the edge of the DEM coverage")
 
 
 def test_enclosed_nodata_hole_does_not_seed():
@@ -528,50 +524,3 @@ def test_enclosed_nodata_hole_does_not_seed():
         "an enclosed NoData hole must not act as a water source; "
         f"{flooded[basin].sum()} basin pixels flooded"
     )
-    print("PASS (f) an enclosed NoData hole is not a water source")
-
-
-TESTS = [
-    test_disconnected_pond_is_not_flooded,
-    test_connected_flood_reaches_only_the_coast,
-    test_sea_seeds_through_the_coverage_boundary,
-    test_enclosed_nodata_hole_does_not_seed,
-    test_sea_is_excluded_from_net,
-    test_net_plus_baseline_not_more_than_gross,
-    test_areas_are_in_real_world_units,
-    test_baseline_parameter_changes_the_split,
-    test_polygon_baseline_is_optional_and_works,
-    test_html_is_utf8,
-    test_repository_html_is_utf8,
-    test_tiles_cover_the_region_without_overlap,
-    test_tiled_total_matches_single_pass,
-    test_tiles_reproduce_single_pass_pixel_for_pixel,
-    test_crop_to_core_selects_the_right_window,
-]
-
-
-if __name__ == "__main__":
-    import sys
-    import io
-    import contextlib
-
-    failures = 0
-    for test in TESTS:
-        # The simulation functions are chatty; keep the test output readable.
-        captured = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(captured):
-                test()
-            print(captured.getvalue().strip().splitlines()[-1])
-        except AssertionError as e:
-            failures += 1
-            print(f"FAIL  {test.__name__}: {e}")
-        except Exception as e:
-            failures += 1
-            print(f"ERROR {test.__name__}: {type(e).__name__}: {e}")
-
-    print()
-    if failures:
-        print(f"{failures} of {len(TESTS)} tests failed")
-        sys.exit(1)
-    print(f"All {len(TESTS)} tests passed")

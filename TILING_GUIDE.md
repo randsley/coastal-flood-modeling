@@ -1,5 +1,9 @@
 # Tiling Strategy for Large Coastal Areas
 
+The simplest way to run in tiles is a scenario file with a `[tiles]` table; see
+[QUICK_START_TILING.md](QUICK_START_TILING.md). This guide explains the choices,
+and the functions behind them.
+
 ## When to Use Tiling
 
 Use tiling when your region meets any of these criteria:
@@ -66,7 +70,7 @@ Coastal flooding is **hydrologically connected**. Water needs to flow from the o
 
 For 50cm DEM data with coastal flooding, **0.005°** (500m) is optimal:
 - Ensures hydrological connectivity
-- Covers ~1000 pixels of overlap (enough for morphological reconstruction)
+- Covers ~1000 pixels of overlap (enough for water to find its way around obstacles near the border)
 - Minimal redundant processing
 
 ## Processing Workflow
@@ -74,7 +78,7 @@ For 50cm DEM data with coastal flooding, **0.005°** (500m) is optimal:
 ### 1. Create Tile Grid
 
 ```julia
-using simul_flood_tiled
+using CoastalFlood
 
 # Define large region
 bounds = (-8.90, 40.55, -8.60, 41.87)  # Caminha to Aveiro
@@ -90,12 +94,12 @@ create_index_map(tiles, "tile_index.html")
 
 ```julia
 # Process all tiles with same scenario
-results = process_tiles(
+results, totals = process_tiles(
     "portugal_coast_wgs84.vrt",
     tiles,
     3.8,   # Tide
     0.6,   # Surge
-    1.13,  # SLR
+    1.13;  # SLR
     output_dir="tiles_output",
     save_individual_maps=true  # false for faster processing
 )
@@ -117,8 +121,7 @@ tiles_output/
 For GIS analysis, merge tiles into a single VRT:
 
 ```julia
-# In Julia (requires GDAL command-line tools)
-tile_files = glob("tiles_output/tile_*.tif")
+tile_files = filter(endswith(".tif"), readdir("tiles_output"; join=true))
 merge_tiles_to_vrt(tile_files, "merged_flood.vrt")
 ```
 
@@ -151,24 +154,6 @@ println("Gross below water level: $(round(totals["gross_km2"], digits=3)) km²")
 The headline figure is `new_km2`: land that is dry today and floods under the
 scenario. `gross_km2` includes the sea and the estuaries and is not land at
 risk.
-
-## Parallel Processing (Advanced)
-
-For faster processing, use Julia's parallel processing:
-
-```julia
-using Distributed
-
-# Add worker processes
-addprocs(4)  # Use 4 CPU cores
-
-@everywhere include("simul_flood_tiled.jl")
-
-# Process tiles in parallel
-results = @distributed (vcat) for tile in tiles
-    process_single_tile(vrt_path, tile, tide_zh, surge, slr)
-end
-```
 
 ## Best Practices
 

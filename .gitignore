@@ -31,6 +31,7 @@ Manifest.toml
 
 # Python
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *$py.class
 *.so
@@ -65,3 +66,11 @@ CLAUDE.md
 
 # ...but README illustrations are tracked (must come after the *.png rule above)
 !docs/images/*.png
+
+# Local Python environment
+.venv/
+uv.lock
+
+# Simulation and parity outputs
+output/
+parity/dems/

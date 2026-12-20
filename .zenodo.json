@@ -50,8 +50,8 @@
   "grants": [],
   "references": [
     "Direção-Geral do Território (DGT) - 50cm resolution Digital Elevation Models",
-    "scikit-image morphological reconstruction algorithms",
-    "ImageMorphology.jl for Julia implementation"
+    "SciPy connected-component labelling (Python implementation)",
+    "ArchGDAL.jl raster input and output (Julia implementation)"
   ],
   "language": "eng",
   "access_right": "open"

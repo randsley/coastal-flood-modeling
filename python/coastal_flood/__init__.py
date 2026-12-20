@@ -1,0 +1,41 @@
+"""
+Coastal flood simulation for Portuguese coastal zones.
+
+Connected flooding on DGT high-resolution DEMs, with a present-day baseline
+water mask so that the headline figure is *newly inundated land* rather than
+"every pixel below the water level", which includes the sea itself.
+
+The Julia package CoastalFlood.jl implements the same functions; arrays here
+are indexed (row, col) = (latitude, longitude), there (longitude, latitude).
+"""
+
+from .config import Config, load_config
+from .dem import crop_to_core, pixel_dimensions_m, read_dem_window
+from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
+from .output import save_flood_geotiff, save_html_map
+from .run import run_config
+from .simulation import (
+    CLASS_BASELINE,
+    CLASS_DRY,
+    CLASS_NEW,
+    compute_thresholds,
+    print_summary,
+    run_simulation_on_vrt,
+    summarize_mask,
+)
+from .tiling import (
+    Tile,
+    create_index_map,
+    create_tiles,
+    merge_tiles_to_vrt,
+    process_tiles,
+)
+
+__all__ = [
+    "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "GlobalSeedMask",
+    "Tile", "build_global_seed_mask", "compute_thresholds", "connected_flood",
+    "create_index_map", "create_tiles", "crop_to_core", "load_config",
+    "merge_tiles_to_vrt", "pixel_dimensions_m", "print_summary",
+    "process_tiles", "read_dem_window", "run_config", "run_simulation_on_vrt",
+    "save_flood_geotiff", "save_html_map", "summarize_mask",
+]

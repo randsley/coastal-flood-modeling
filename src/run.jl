@@ -1,0 +1,84 @@
+# Run a scenario file from start to finish.
+
+"""
+    run_config(path; output=nothing)
+
+Run the scenario file at `path` and write its outputs to `output`, or to the
+directory the file names.
+
+A single region gives `flood.tif` and `flood.html`. With a `[tiles]` table, each
+tile gives `tile_NNN.tif` and `tile_NNN.html`, plus `tile_index.html` and the
+mosaic `merged.vrt`.
+
+Returns the metadata of a single region, or the totals of a tiled run.
+"""
+function run_config(path::AbstractString; output=nothing)
+    config = load_config(path)
+    dir = output === nothing ? config.output : String(output)
+    isfile(config.dem) || error(
+        "DEM not found: $(config.dem). Build it with `coastal-flood build-vrt`.")
+    mkpath(dir)
+
+    levels = (config.tide_zh, config.surge, config.slr)
+    options = (
+        datum_offset = config.datum_offset,
+        baseline_tide_zh = config.baseline_tide_zh,
+        baseline_surge = config.baseline_surge,
+        baseline_slr = config.baseline_slr,
+        water_mask_path = config.water_mask,
+        water_polygon_is_land = config.water_mask_is_land,
+        downsample = config.downsample,
+    )
+
+    if config.tile_size === nothing
+        mask, geotransform, metadata = run_simulation_on_vrt(
+            config.dem, levels..., config.bounds; options...)
+        save_flood_geotiff(mask, geotransform, metadata, joinpath(dir, "flood.tif"))
+        config.html_maps && save_html_map(mask, metadata, joinpath(dir, "flood.html"))
+        return metadata
+    end
+
+    tiles = create_tiles(config.bounds, config.tile_size; overlap=config.overlap)
+    create_index_map(tiles, joinpath(dir, "tile_index.html"))
+    _, totals = process_tiles(
+        config.dem, tiles, levels...; output_dir=dir,
+        save_individual_maps=config.html_maps,
+        global_seed_downsample=config.global_seed_downsample, options...)
+    totals["tiles_failed"] == 0 || error(
+        "$(totals["tiles_failed"]) of $(length(tiles)) tiles failed; " *
+        "the totals are incomplete")
+    merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0')).tif")
+                        for t in tiles], joinpath(dir, "merged.vrt"))
+    return totals
+end
+
+
+"""
+    main(args)
+
+The command line behind `bin/coastal_flood.jl`. Returns the exit code.
+"""
+function main(args::Vector{String})
+    usage = "usage: coastal_flood.jl run --config FILE [--output DIR]"
+    options = Dict{String,String}()
+    valid = !isempty(args) && args[1] == "run" && isodd(length(args))
+    if valid
+        for i in 2:2:length(args)
+            valid &= args[i] in ("--config", "--output")
+            options[args[i]] = args[i + 1]
+        end
+    end
+    if !valid || !haskey(options, "--config")
+        println(stderr, usage)
+        return 2
+    end
+
+    try
+        run_config(options["--config"]; output=get(options, "--output", nothing))
+    catch e
+        e isa Union{ArgumentError,ErrorException,SystemError} || rethrow()
+        println(stderr, "coastal_flood: ", sprint(showerror, e))
+        return 1
+    end
+    return 0
+end

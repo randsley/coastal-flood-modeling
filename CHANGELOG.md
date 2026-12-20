@@ -13,13 +13,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+### Changed
+- **Breaking: the scripts are now packages**, `coastal_flood` for Python and
+  `CoastalFlood` for Julia, with the same function names as before.
+
+  | Before | Now |
+  |---|---|
+  | `from Simul_corrected import ...` | `from coastal_flood import ...` |
+  | `include("simul_flood_tiled.jl")` | `using CoastalFlood` |
+  | Editing and running `Simul_corrected.py`, `Simul_tiled.py`, `simul_flood.jl`, `simul_flood_tiled.jl` | `coastal-flood run --config FILE`, `bin/coastal_flood.jl run --config FILE` |
+  | `makeVRT.py` | `coastal-flood build-vrt FOLDER` |
+  | `check_dem_coverage.py` | `coastal-flood coverage --config FILE` |
+  | `regenerate_html_maps.jl` | run the scenario again |
+
+- **Breaking, Julia:** `run_simulation_on_vrt` returns a plain `Matrix{UInt8}`
+  instead of a Rasters.jl `Raster`. `save_flood_geotiff(mask, geotransform,
+  metadata, file)` and `save_html_map(mask, metadata, file)` now take their
+  arguments in the same order as in Python.
+- Flooding is computed by spreading from the water sources instead of by
+  morphological reconstruction. The output is identical and the step is many
+  times faster.
+- Python 3.12 is the oldest supported version. scikit-image is no longer needed,
+  and Pillow is now always installed.
+- Julia no longer needs Rasters, ImageMorphology, FileIO or ImageIO.
+- `plot_results` is a package extension that works with any Makie backend.
+
 ### Added
-- `Project.toml` declaring the Julia dependencies and supported versions.
+- Scenario files in TOML, read by both languages; examples in `scenarios/`.
+- Julia GeoTIFFs carry the thresholds and areas as tags, as Python's already did.
 - Continuous integration: both test suites, and a parity check (`parity/`) that
   runs Python and Julia on the same synthetic DEMs and requires identical
   pixels, CRS and georeferencing.
 
+### Removed
+- `Simul.py`, the original prototype.
+- The rectangle drawn in place of the flood overlay when the image packages were
+  missing, and the Tyler.jl background of `plot_results`, which did not work.
+- `INSTALL_PACKAGES.md` and `PYTHON_UPDATE_SUMMARY.md`; the README and this file
+  cover their contents.
+
 ### Fixed
+- `plot_results` failed for any region that was not square.
 - **Tiled runs with `downsample > 1` were not on a common grid.** Each tile was
   decimated from its own corner, so neighbouring tiles sampled different source
   pixels, and tile edges falling inside an output pixel could be counted twice

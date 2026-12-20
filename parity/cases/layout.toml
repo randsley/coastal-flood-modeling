@@ -1,0 +1,15 @@
+# The layout used by both test suites: sea, low strip, upland, closed pond.
+
+dem = "../dems/layout.tif"
+output = "../../output/parity/layout"
+bounds = [-8.7, 40.988, -8.684, 41.0]
+downsample = 1
+
+[scenario]
+tide_zh = 1.5
+surge = 0.0
+slr = 0.0
+datum_offset = 0.0
+
+[baseline]
+tide_zh = 0.5

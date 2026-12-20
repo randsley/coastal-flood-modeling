@@ -1,0 +1,28 @@
+# Espinho municipality at native 50 cm. Run it from the repository root with
+#
+#   uv run coastal-flood run --config scenarios/espinho.toml
+#   julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
+#
+# Relative paths are relative to this file. Levels are in metres.
+
+dem = "../portugal_coast_wgs84.vrt"
+output = "../output/espinho"
+bounds = [-8.70, 40.95, -8.60, 41.03]   # min_lon, min_lat, max_lon, max_lat
+downsample = 1                          # n reads every n-th pixel
+html_maps = true
+
+[scenario]
+tide_zh = 3.8        # highest astronomical tide, above Hydrographic Zero
+surge = 0.6          # 50-year storm surge
+slr = 1.13           # sea-level rise, 2100
+datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
+
+# Present-day water. Every key is optional: without this table the baseline is
+# the scenario's tide with no surge and no sea-level rise.
+#
+# [baseline]
+# tide_zh = 3.8
+# surge = 0.0
+# slr = 0.0
+# water_mask = "water.geojson"    # a polygon layer instead of the DEM
+# water_mask_is_land = false

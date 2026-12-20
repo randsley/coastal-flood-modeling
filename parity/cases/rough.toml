@@ -1,0 +1,16 @@
+# Rough terrain with a diagonal-only channel, NoData outside and inside the
+# coverage, and elevations exactly on the thresholds.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+downsample = 1
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.8

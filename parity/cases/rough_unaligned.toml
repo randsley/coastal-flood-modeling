@@ -1,0 +1,15 @@
+# Bounds that fall inside pixels and run past the edge of the DEM.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_unaligned"
+bounds = [-8.69537, 40.96, -8.66421, 40.99813]
+downsample = 1
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+slr = 1.13
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.8
