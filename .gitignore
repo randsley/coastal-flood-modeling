@@ -13,6 +13,7 @@ MDS05m/
 
 # Output Files
 tiles_output/
+parity-out/
 *.html
 *.png
 *.log

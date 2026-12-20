@@ -63,6 +63,10 @@ const MIN_PLAUSIBLE_ELEVATION = -100.0f0
 "Metres per degree of latitude (and of longitude at the equator)."
 const METERS_PER_DEG_LAT = 111320.0
 
+"Tolerance, in pixels, when turning coordinates into pixel indices. Larger than
+the rounding error of the division, far smaller than a pixel."
+const PIXEL_EDGE_TOL = 1e-6
+
 
 """
     Tile
@@ -134,16 +138,23 @@ function read_dem_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
         res_x = gt[2]
         res_y = gt[6]   # negative for a north-up raster
 
-        # Fractional pixel window of the request, then snap outwards and clip.
+        # Fractional pixel window of the request, snapped outwards to whole
+        # output pixels, then clipped. The output grid is anchored at the
+        # raster's origin, not the window's, so every tile of a decimated run
+        # samples the same source pixels.
+        first_px(x) = max(0, fld(floor(Int, x + PIXEL_EDGE_TOL), downsample) * downsample)
+        last_px(x, size) =
+            min(size, cld(ceil(Int, x - PIXEL_EDGE_TOL), downsample) * downsample)
+
         col_a = (min_lon - gt[1]) / res_x
         col_b = (max_lon - gt[1]) / res_x
         row_a = (max_lat - gt[4]) / res_y
         row_b = (min_lat - gt[4]) / res_y
 
-        col_off = max(0, floor(Int, min(col_a, col_b)))
-        col_end = min(raster_w, ceil(Int, max(col_a, col_b)))
-        row_off = max(0, floor(Int, min(row_a, row_b)))
-        row_end = min(raster_h, ceil(Int, max(row_a, row_b)))
+        col_off = first_px(min(col_a, col_b))
+        col_end = last_px(max(col_a, col_b), raster_w)
+        row_off = first_px(min(row_a, row_b))
+        row_end = last_px(max(row_a, row_b), raster_h)
 
         if col_end <= col_off || row_end <= row_off
             error("Requested bounds $bounds do not overlap the raster extent")
@@ -818,10 +829,14 @@ function crop_to_core(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64}
     row_a = (c_max_lat - geotransform[4]) / geotransform[6]
     row_b = (c_min_lat - geotransform[4]) / geotransform[6]
 
-    col_off = max(0, round(Int, min(col_a, col_b)))
-    col_end = min(nx, round(Int, max(col_a, col_b)))
-    row_off = max(0, round(Int, min(row_a, row_b)))
-    row_end = min(ny, round(Int, max(row_a, row_b)))
+    # Half pixels always round up. Neighbouring tiles must make the same choice
+    # at a shared edge, which round-half-to-even does not guarantee.
+    nearest(x) = floor(Int, x + 0.5 + PIXEL_EDGE_TOL)
+
+    col_off = max(0, nearest(min(col_a, col_b)))
+    col_end = min(nx, nearest(max(col_a, col_b)))
+    row_off = max(0, nearest(min(row_a, row_b)))
+    row_end = min(ny, nearest(max(row_a, row_b)))
 
     if col_end <= col_off || row_end <= row_off
         error("Core bounds $core_bounds fall outside the tile")

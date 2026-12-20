@@ -337,6 +337,43 @@ mktempdir() do tmp
             @test totals["naive_gross_km2"] > totals["gross_km2"]
         end
 
+        @testset "(e) tiles reproduce the single pass pixel for pixel" begin
+            # Also when decimated, and when tile edges fall inside output pixels.
+            tiles = create_tiles(SYNTHETIC_BOUNDS, 0.00275, overlap=0.0005)
+
+            for downsample in (1, 2, 4)
+                result1, gt1, _ = run_on_synthetic(dem_path; downsample=downsample)
+                single = UInt8.(Array(result1))
+                results, totals = process_tiles(
+                    dem_path, tiles, SCENARIO_TIDE, 0.0, 0.0;
+                    output_dir=joinpath(tmp, "tiles$downsample"),
+                    datum_offset=DATUM_OFFSET,
+                    baseline_tide_zh=BASELINE_TIDE,
+                    save_individual_maps=false,
+                    downsample=downsample,
+                    global_seed_downsample=1,
+                )
+                @test totals["tiles_failed"] == 0
+
+                mosaic = zeros(UInt8, size(single))
+                covered = zeros(Int, size(single))
+                for (mask_core, meta_core, _) in results
+                    gt = meta_core["geotransform"]
+                    x = (gt[1] - gt1[1]) / gt1[2]
+                    y = (gt[4] - gt1[4]) / gt1[6]
+                    @test abs(x - round(x)) < 1e-6   # on the common grid
+                    @test abs(y - round(y)) < 1e-6
+                    nx, ny = size(mask_core)
+                    window = (round(Int, x) .+ (1:nx), round(Int, y) .+ (1:ny))
+                    mosaic[window...] .= mask_core
+                    covered[window...] .+= 1
+                end
+
+                @test all(==(1), covered)
+                @test mosaic == single
+            end
+        end
+
         @testset "crop_to_core selects the core window" begin
             m = fill(CLASS_DRY, 100, 100)
             m[41:60, 41:60] .= CLASS_NEW
