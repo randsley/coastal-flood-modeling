@@ -33,4 +33,5 @@ datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
 #
 # [exposure]
 # buildings = "../data/espinho_buildings.gpkg"
+# landuse = "../data/espinho_cos2025.gpkg"   # DGT COS, for untagged buildings
 # census = "../data/espinho_bgri.gpkg"   # INE BGRI 2021, for residents

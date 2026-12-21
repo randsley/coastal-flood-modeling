@@ -7,7 +7,8 @@ const CONFIG_KEYS = Dict(
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
     "tiles" => ["size", "overlap", "global_seed_downsample"],
-    "exposure" => ["buildings", "layer", "census", "census_layer"],
+    "exposure" => ["buildings", "layer", "census", "census_layer",
+                   "landuse", "landuse_layer"],
 )
 
 
@@ -39,6 +40,8 @@ struct Config
     buildings_layer::Union{Nothing,String}
     census::Union{Nothing,String}
     census_layer::Union{Nothing,String}
+    landuse::Union{Nothing,String}
+    landuse_layer::Union{Nothing,String}
 end
 
 
@@ -107,5 +110,7 @@ function load_config(path::AbstractString)
         get(exposure, "layer", nothing),
         haskey(exposure, "census") ? joinpath(folder, exposure["census"]) : nothing,
         get(exposure, "census_layer", nothing),
+        haskey(exposure, "landuse") ? joinpath(folder, exposure["landuse"]) : nothing,
+        get(exposure, "landuse_layer", nothing),
     )
 end

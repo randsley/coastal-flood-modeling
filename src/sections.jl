@@ -14,21 +14,6 @@ const CENSUS_FIELDS = ("BGRI2021", "N_EDIFICIOS_CLASSICOS", "N_INDIVIDUOS",
 const CENSUS_SOURCE = "INE, Censos 2021, BGRI 2021 (CC BY 4.0)"
 
 
-# Whether a point lies inside, by the even-odd rule over all the rings.
-function inside(polygons::Vector{Vector{Matrix{Float64}}}, x::Float64, y::Float64)
-    within = false
-    for rings in polygons, ring in rings
-        for i in 1:size(ring, 1) - 1
-            x0, y0, x1, y1 = ring[i, 1], ring[i, 2], ring[i + 1, 1], ring[i + 1, 2]
-            if (y0 > y) != (y1 > y) && x < x0 + (y - y0) * (x1 - x0) / (y1 - y0)
-                within = !within
-            end
-        end
-    end
-    return within
-end
-
-
 # The sections touching `bounds`: (codes, counts, wkbs, wkt).
 function read_sections(path::AbstractString, bounds, layer)
     codes, counts, wkbs = String[], NTuple{3,Int}[], Vector{UInt8}[]
@@ -87,30 +72,20 @@ function assess_sections(records, depth_path::AbstractString,
             "first, e.g. with ogr2ogr -t_srs"))
     end
 
-    order = sort(eachindex(records); by=i -> records[i]["anchor"][1])
-    xs = Float64[records[i]["anchor"][1] for i in order]
-    ys = Float64[records[i]["anchor"][2] for i in order]
-    free = trues(length(order))
-
+    order = sortperm(codes)
+    shapes = [parse_wkb_polygons(wkbs[i]) for i in order]
+    located = locate(Float64[r["anchor"][1] for r in records],
+                     Float64[r["anchor"][2] for r in records], shapes)
     sections = Dict{String,Any}[]
-    for i in sortperm(codes)
-        polygons = parse_wkb_polygons(wkbs[i])
+    for (i, polygons, members) in zip(order, shapes, located)
         west, east = extrema(p for rings in polygons for r in rings for p in @view r[:, 1])
         south, north = extrema(p for rings in polygons for r in rings for p in @view r[:, 2])
-        members = Int[]
-        for k in searchsortedfirst(xs, west):searchsortedlast(xs, east)
-            # A building on a shared edge goes to the first section only.
-            if free[k] && inside(polygons, xs[k], ys[k])
-                free[k] = false
-                push!(members, order[k])
-            end
-        end
-        sort!(members)
         whole = west >= bounds[1] && south >= bounds[2] &&
                 east <= bounds[3] && north <= bounds[4]
         push!(sections, section_record(codes[i], whole, counts[i], records[members]))
     end
-    return sections, summarize_sections(sections, count(free))
+    outside = length(records) - sum(length, located; init=0)
+    return sections, summarize_sections(sections, outside)
 end
 
 

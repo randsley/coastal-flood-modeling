@@ -101,7 +101,9 @@ def _exposure(config, depth_path, output, result):
 
     records, summary = assess_buildings(depth_path, config.buildings,
                                         config.buildings_layer,
-                                        include_dry=config.census is not None)
+                                        include_dry=config.census is not None,
+                                        landuse_path=config.landuse,
+                                        landuse_layer=config.landuse_layer)
     affected = [r for r in records if r["flooded_pixels"] > 0]
     with rasterio.open(depth_path) as src:
         crs = src.crs.to_wkt()

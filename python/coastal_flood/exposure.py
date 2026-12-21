@@ -25,10 +25,14 @@ Price year: the 2010 values are brought to 2025 prices with INE's construction
 cost index for new housing (ICCHN), as published by Eurostat (dataset
 sts_copi_a, Portugal, new residential buildings, costs, 2021 = 100): 81.0 in
 2010 and 125.2 in 2025.
+
+Land use, for buildings without a telling OSM tag: Carta de Uso e Ocupação do
+Solo (COS), series 2, Direção-Geral do Território, CC BY 4.0.
 """
 
 import csv
 import math
+import re
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -102,6 +106,25 @@ BUILDING_VALUES = {
     },
 }
 
+#: Damage class by COS land-use code (series 2, level 4), matched by prefix.
+#: Codes that say little about a building (roads, car parks, green space,
+#: farmland, forest, ...) are left out, and leave the default in place.
+LANDUSE_PREFIXES = (
+    ("1.1.", "residential"),    # residential built-up areas
+    ("1.2.1.1", "industrial"),  # industry and logistics
+    ("1.2.1.2", "commercial"),  # commerce and services
+    ("1.2.2.", "commercial"),   # tourism, camp sites
+    ("1.2.3.", "industrial"),   # farm and aquaculture installations
+    ("1.3.", "commercial"),     # education, health, culture, sport, ...
+    ("1.4.", "industrial"),     # energy, water, waste, military
+    ("1.5.2.", "industrial"),   # ports, shipyards, marinas
+    ("1.5.3.", "industrial"),   # airports, aerodromes
+    ("1.6.", "industrial"),     # mines and quarries
+)
+
+#: COS codes of wetland and water: a building there is a home only if OSM says so.
+UNINHABITED_LANDUSE = ("8.", "9.")
+
 #: Residential building=* values where nobody lives.
 NOT_DWELLINGS = {"garage", "garages"}
 
@@ -114,21 +137,25 @@ FIELDS = ("building_id", "class", "class_source", "footprint_m2", "pixels",
           "damage_fraction", "damage_eur")
 
 
-def building_class(tags):
+def building_class(tags, landuse=None):
     """
-    Damage class of a building from its OSM tags.
+    Damage class of a building from its OSM tags, or failing that its land use.
 
     Parameters
     ----------
     tags : dict
         Tag values by key; missing or empty values are ignored.
+    landuse : str, optional
+        COS level-4 code where the building stands, such as "1.2.1.2". Used
+        only when no tag decides.
 
     Returns
     -------
     (str, str)
         The class, one of CLASSES, and the tag that decided it ("building",
-        "shop", ...), or "default" for an untagged building, which is taken to
-        be residential, as most buildings in Portugal are.
+        "shop", ...), or "cos:" and the land-use code, or "default" when
+        neither says, and the building is taken to be residential, as most
+        buildings in Portugal are.
     """
     value = tags.get("building") or ""
     for name, values in BUILDING_VALUES.items():
@@ -140,7 +167,75 @@ def building_class(tags):
     for key in ("craft", "man_made"):
         if tags.get(key):
             return "industrial", key
+    for prefix, name in LANDUSE_PREFIXES:
+        if landuse and landuse.startswith(prefix):
+            return name, f"cos:{landuse}"
     return "residential", "default"
+
+
+def locate(xs, ys, shapes):
+    """
+    Sort points into polygons, by the even-odd rule over all their rings.
+
+    Parameters
+    ----------
+    xs, ys : numpy.ndarray
+        The points.
+    shapes : iterable
+        Polygons as `parse_wkb_polygons` returns them.
+
+    Yields
+    ------
+    numpy.ndarray
+        For each shape the indices of its points, ascending. A point on an
+        edge that two shapes share, or where shapes overlap, goes to the first.
+    """
+    order = np.argsort(ys, kind="stable")
+    x, y = xs[order], ys[order]
+    free = np.ones(len(order), dtype=bool)
+    for polygons in shapes:
+        rings = [ring for part in polygons for ring in part]
+        starts = np.concatenate([ring[:-1] for ring in rings])
+        ends = np.concatenate([ring[1:] for ring in rings])
+        # The points level with each edge: those with (y0 > y) != (y1 > y).
+        low = np.searchsorted(y, np.minimum(starts[:, 1], ends[:, 1]))
+        high = np.searchsorted(y, np.maximum(starts[:, 1], ends[:, 1]))
+        first, last = low.min(), high.max()
+        inside = np.zeros(last - first, dtype=bool)
+        for e in np.flatnonzero(high > low):
+            level = slice(low[e], high[e])
+            (x0, y0), (x1, y1) = starts[e], ends[e]
+            inside[level.start - first:level.stop - first] ^= (
+                x[level] < x0 + (y[level] - y0) * (x1 - x0) / (y1 - y0))
+        found = np.flatnonzero(inside & free[first:last]) + first
+        free[found] = False
+        yield np.sort(order[found])
+
+
+def read_landuse(path, bounds, raster_crs, layer=None):
+    """
+    Codes and polygons of a COS layer that touch `bounds`: (codes, shapes).
+
+    The code is in the field cos..._n4_c, whose full name varies with the
+    edition (cos25v1_n4_c in COS2025).
+    """
+    import pyogrio
+    import pyogrio.raw
+
+    names = pyogrio.read_info(str(path), layer=layer)["fields"]
+    codes = [n for n in names if re.fullmatch(r"cos.*_n4_c", n, re.IGNORECASE)]
+    if len(codes) != 1:
+        raise ValueError(f"{path} is not a COS series 2 layer: expected one "
+                         f"field named cos..._n4_c, found {len(codes)}")
+    meta, _, geometry, data = pyogrio.raw.read(
+        str(path), layer=layer, columns=codes, bbox=bounds, force_2d=True)
+    if meta["crs"] is None or CRS.from_user_input(meta["crs"]) != raster_crs:
+        raise ValueError(
+            f"{path} is not in the depth raster's CRS ({raster_crs}); "
+            "reproject it first, e.g. with ogr2ogr -t_srs")
+    kept = [i for i, wkb in enumerate(geometry) if wkb is not None]
+    return ([str(data[0][i]) for i in kept],
+            [parse_wkb_polygons(bytes(geometry[i])) for i in kept])
 
 
 def damage_fraction(depth_m, damage_class):
@@ -368,7 +463,8 @@ def read_buildings(path, bounds=None, layer=None):
     return ids, wkbs, tags, meta["crs"]
 
 
-def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
+def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
+                     landuse_path=None, landuse_layer=None):
     """
     Depth and damage for every building on the depth raster.
 
@@ -382,14 +478,19 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
     include_dry : bool, optional
         Return a record for every building on the raster, with zero depth and
         damage for the dry ones. The summary is the same either way.
+    landuse_path : str or Path, optional
+        COS polygons in the raster's CRS, for the class of buildings whose
+        tags do not give one; see `building_class`.
+    landuse_layer : str, optional
 
     Returns
     -------
     records : list of dict
         One per affected building (at least one flooded pixel), with the keys
         of FIELDS plus "wkb", "anchor" (its mean exterior vertex, in the
-        raster's CRS) and "dwelling" (residential, and not a garage), in the
-        order the buildings were read.
+        raster's CRS) and "dwelling" (residential, not a garage, and
+        not an untagged building in wetland or water), in the order the
+        buildings were read.
     summary : dict
         buildings_considered (with at least one pixel on the raster),
         buildings_affected, and per class in CLASSES the affected count,
@@ -405,6 +506,17 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
                 f"({raster_crs}); reproject it first, e.g. with ogr2ogr -t_srs")
 
         footprints = [to_pixels(parse_wkb_polygons(w), transform) for w in wkbs]
+        landuse = [None] * len(footprints)
+        if landuse_path is not None:
+            unclear = [i for i, t in enumerate(tags)
+                       if building_class(t)[1] == "default"]
+            points = np.array([_anchor(footprints[i], transform) for i in unclear],
+                              dtype=np.float64).reshape(-1, 2)
+            codes, shapes = read_landuse(landuse_path, tuple(src.bounds),
+                                         raster_crs, landuse_layer)
+            for code, found in zip(codes, locate(points[:, 0], points[:, 1], shapes)):
+                for k in found:
+                    landuse[unclear[k]] = code
         order = sorted((i for i, fp in enumerate(footprints)
                         if fp.row_range[1] >= 0 and fp.row_range[0] < height
                         and fp.col_range[1] >= 0 and fp.col_range[0] < width),
@@ -438,7 +550,8 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
                 if not wet.any() and not include_dry:
                     continue
                 results[i] = _building_record(
-                    ids[i], tags[i], fp, depths, wet, transform, geographic)
+                    ids[i], tags[i], fp, depths, wet, transform, geographic,
+                    landuse[i])
 
     records = []
     for i in sorted(results):
@@ -448,8 +561,15 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
     return records, _summarize(records, considered)
 
 
-def _building_record(ident, tags, footprint, depths, wet, transform, geographic):
-    damage_class, source = building_class(tags)
+def _anchor(footprint, transform):
+    """Mean exterior vertex in the raster's CRS."""
+    return (transform.c + footprint.anchor[0] * transform.a,
+            transform.f + footprint.anchor[1] * transform.e)
+
+
+def _building_record(ident, tags, footprint, depths, wet, transform, geographic,
+                     landuse=None):
+    damage_class, source = building_class(tags, landuse)
     if geographic:
         lat = transform.f + footprint.anchor[1] * transform.e
         pixel_area = pixel_dimensions_m(transform, lat)[2]
@@ -480,10 +600,10 @@ def _building_record(ident, tags, footprint, depths, wet, transform, geographic)
         "depth_mean_m": total / len(wet_depths) if wet_depths else 0.0,
         "damage_fraction": fraction,
         "damage_eur": max_damage_eur_m2(damage_class) * footprint_m2 * fraction,
-        "anchor": (transform.c + footprint.anchor[0] * transform.a,
-                   transform.f + footprint.anchor[1] * transform.e),
+        "anchor": _anchor(footprint, transform),
         "dwelling": (damage_class == "residential"
-                     and tags.get("building") not in NOT_DWELLINGS),
+                     and tags.get("building") not in NOT_DWELLINGS
+                     and not (landuse or "").startswith(UNINHABITED_LANDUSE)),
     }
 
 

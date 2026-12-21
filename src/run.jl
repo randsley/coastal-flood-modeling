@@ -75,7 +75,9 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
     config.buildings === nothing && return
     records, summary = assess_buildings(depth_path, config.buildings;
                                         layer=config.buildings_layer,
-                                        include_dry=config.census !== nothing)
+                                        include_dry=config.census !== nothing,
+                                        landuse_path=config.landuse,
+                                        landuse_layer=config.landuse_layer)
     affected = [r for r in records if r["flooded_pixels"] > 0]
     wkt = ArchGDAL.read(ArchGDAL.getproj, depth_path)
     save_buildings_gpkg(affected, wkt, joinpath(dir, "buildings.gpkg"))
