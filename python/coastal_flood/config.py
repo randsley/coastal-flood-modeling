@@ -4,6 +4,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from .access import DETOUR_M, VEHICLE_DEPTH_M
+
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 KEYS = {
@@ -13,6 +15,7 @@ KEYS = {
     "tiles": {"size", "overlap", "global_seed_downsample"},
     "exposure": {"buildings", "layer", "census", "census_layer",
                  "landuse", "landuse_layer"},
+    "access": {"network", "sites", "emergency_depth", "car_depth", "detour"},
 }
 
 
@@ -44,6 +47,11 @@ class Config:
     census_layer: str | None = None
     landuse: Path | None = None
     landuse_layer: str | None = None
+    network: Path | None = None
+    sites: Path | None = None
+    emergency_depth: float = VEHICLE_DEPTH_M["emergency"]
+    car_depth: float = VEHICLE_DEPTH_M["car"]
+    detour: float = DETOUR_M
 
 
 def load_config(path):
@@ -77,6 +85,9 @@ def load_config(path):
     exposure = tables["exposure"]
     if exposure and not top.get("depth", True):
         raise ValueError(f"{path}: [exposure] needs depth = true")
+    access = tables["access"]
+    if access and not exposure:
+        raise ValueError(f"{path}: [access] needs an [exposure] table")
     bounds = tuple(float(v) for v in required("", "bounds"))
     if len(bounds) != 4 or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise ValueError(f"{path}: bounds must be "
@@ -113,4 +124,10 @@ def load_config(path):
         census_layer=exposure.get("census_layer"),
         landuse=(path.parent / exposure["landuse"] if "landuse" in exposure else None),
         landuse_layer=exposure.get("landuse_layer"),
+        network=path.parent / required("access", "network") if access else None,
+        sites=path.parent / access["sites"] if "sites" in access else None,
+        emergency_depth=float(access.get("emergency_depth",
+                                         VEHICLE_DEPTH_M["emergency"])),
+        car_depth=float(access.get("car_depth", VEHICLE_DEPTH_M["car"])),
+        detour=float(access.get("detour", DETOUR_M)),
     )

@@ -48,7 +48,8 @@ def assess_sections(records, depth_path, census_path, layer=None):
         section_id; whole (False when the raster's edge cuts it, so that some
         of its buildings may be missing); buildings_census and buildings_osm;
         buildings_affected; residents and residents_65; residents_affected and
-        residents_65_affected (estimates); damage_eur.
+        residents_65_affected (estimates); damage_eur; members, the indices
+        of its buildings in `records`.
     summary : dict
         Their totals; residents_unplaced, who live in sections without a mapped
         dwelling and so cannot be counted as affected; buildings_outside, in no
@@ -96,6 +97,7 @@ def assess_sections(records, depth_path, census_path, layer=None):
         sections.append(_section_record(
             codes[i], whole, [count(name, i) for name in CENSUS_FIELDS[1:]],
             [records[m] for m in members]))
+        sections[-1]["members"] = members.tolist()
     return sections, _summarize_sections(sections, len(records) - placed)
 
 

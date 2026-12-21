@@ -35,3 +35,11 @@ datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
 # buildings = "../data/espinho_buildings.gpkg"
 # landuse = "../data/espinho_cos2025.gpkg"   # DGT COS, for untagged buildings
 # census = "../data/espinho_bgri.gpkg"   # INE BGRI 2021, for residents
+#
+# Roads and critical sites, for who is cut off; made by `coastal-flood
+# build-network` (see the README).
+#
+# [access]
+# network = "../data/ca_network.gpkg"
+# emergency_depth = 0.5   # deepest water an emergency vehicle can cross, m
+# car_depth = 0.3

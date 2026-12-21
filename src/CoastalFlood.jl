@@ -27,6 +27,7 @@ using TOML
 export CLASSES, DAMAGE_CLASSES, PRICE_FACTOR, PRICE_YEAR
 export assess_buildings, building_class, damage_fraction, max_damage_eur_m2
 export assess_sections, save_section_table
+export assess_access, save_access_gpkg, save_section_access_table, save_site_table
 export read_buildings, save_buildings_gpkg, save_class_table
 export CLASS_BASELINE, CLASS_DRY, CLASS_NEW, DEPTH_BAND_EDGES_M, DEPTH_BAND_LABELS
 export Config, GlobalSeedMask, Tile
@@ -46,6 +47,7 @@ include("output.jl")
 include("tiling.jl")
 include("exposure.jl")
 include("sections.jl")
+include("access.jl")
 include("config.jl")
 include("run.jl")
 

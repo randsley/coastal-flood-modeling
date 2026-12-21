@@ -9,6 +9,12 @@ The Julia package CoastalFlood.jl implements the same functions; arrays here
 are indexed (row, col) = (latitude, longitude), there (longitude, latitude).
 """
 
+from .access import (
+    assess_access,
+    save_access_gpkg,
+    save_section_access_table,
+    save_site_table,
+)
 from .config import Config, load_config
 from .dem import crop_to_core, pixel_dimensions_m, read_dem_window
 from .depth import (
@@ -32,6 +38,7 @@ from .exposure import (
     save_class_table,
 )
 from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
+from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .run import run_config
 from .sections import assess_sections, save_section_table
@@ -56,7 +63,8 @@ __all__ = [
     "CLASSES", "DAMAGE_CLASSES", "PRICE_FACTOR", "PRICE_YEAR", "assess_buildings",
     "building_class", "damage_fraction", "max_damage_eur_m2", "read_buildings",
     "save_buildings_gpkg", "save_class_table", "assess_sections",
-    "save_section_table",
+    "save_section_table", "assess_access", "build_network", "save_access_gpkg",
+    "save_section_access_table", "save_site_table",
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
     "DEPTH_BAND_LABELS", "GlobalSeedMask", "depth_band_index", "depth_statistics",
     "save_depth_geotiff", "static_depth",

@@ -13,7 +13,8 @@ A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
 `depth = false`. With an `[exposure]` table, `buildings.gpkg` and
 `buildings_by_class.csv` follow, and the returned `Dict` gains an `"exposure"`
 summary; if the table names a census layer, `sections.csv` too, and a
-`"sections"` summary.
+`"sections"` summary. An `[access]` table adds `access.gpkg`, `sites.csv` and,
+with a census, `sections_access.csv`, and an `"access"` summary.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -75,7 +76,8 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
     config.buildings === nothing && return
     records, summary = assess_buildings(depth_path, config.buildings;
                                         layer=config.buildings_layer,
-                                        include_dry=config.census !== nothing,
+                                        include_dry=config.census !== nothing ||
+                                                    config.network !== nothing,
                                         landuse_path=config.landuse,
                                         landuse_layer=config.landuse_layer)
     affected = [r for r in records if r["flooded_pixels"] > 0]
@@ -84,12 +86,25 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
     save_class_table(summary, joinpath(dir, "buildings_by_class.csv"))
     print_exposure_summary(summary)
     result["exposure"] = summary
+    sections = nothing
     if config.census !== nothing
         sections, totals = assess_sections(records, depth_path, config.census;
                                            layer=config.census_layer)
         save_section_table(sections, joinpath(dir, "sections.csv"))
         print_section_summary(totals)
         result["sections"] = totals
+    end
+    if config.network !== nothing
+        access = assess_access(records, depth_path, config.network;
+                               sites_path=config.sites, sections=sections,
+                               emergency_depth=config.emergency_depth,
+                               car_depth=config.car_depth, detour_m=config.detour)
+        save_access_gpkg(access, records, wkt, joinpath(dir, "access.gpkg"))
+        save_site_table(access["sites"], joinpath(dir, "sites.csv"))
+        sections === nothing || save_section_access_table(
+            access["sections"], joinpath(dir, "sections_access.csv"))
+        print_access_summary(access["summary"])
+        result["access"] = access["summary"]
     end
     return
 end

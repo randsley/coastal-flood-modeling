@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Access and isolation.** An `[access]` table finds the buildings, residents
+  and critical sites that emergency vehicles and cars can no longer reach, or
+  only by a long detour, and writes `access.gpkg`, `sites.csv` and
+  `sections_access.csv`. `coastal-flood build-network` extracts the roads and
+  sites from OpenStreetMap; a CSV can replace the sites. New functions:
+  `build_network` (Python), `assess_access`, `save_access_gpkg`,
+  `save_site_table` and `save_section_access_table`.
 - **Land use for untagged buildings.** `landuse` in the `[exposure]` table names
   a layer of DGT's land-use map (COS, series 2). A building whose OSM tags give
   no class takes it from the land use where it stands, recorded in

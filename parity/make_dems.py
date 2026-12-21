@@ -1,5 +1,6 @@
 """Write the synthetic DEMs and buildings of the parity check to parity/dems/."""
 
+import csv
 import json
 import math
 from pathlib import Path
@@ -171,6 +172,55 @@ def landuse():
     return {"type": "FeatureCollection", "features": features}
 
 
+def roads():
+    """
+    Roads over and around the rough DEM: a displaced 14 x 11 grid with a vertex
+    every pixel or two, some streets missing, one way or on bridges.
+    """
+    rng = np.random.default_rng(20261224)
+    cols = np.linspace(-30, 430, 14)[None, :] + rng.uniform(-9, 9, (11, 14))
+    rows = np.linspace(-30, 330, 11)[:, None] + rng.uniform(-9, 9, (11, 14))
+
+    def street(a, b):
+        n = int(rng.integers(8, 25))
+        c = np.linspace(cols[a], cols[b], n)
+        r = np.linspace(rows[a], rows[b], n)
+        c[1:-1] += rng.uniform(-1, 1, n - 2)
+        return [[round(-8.70 + x * PIXEL_DEG, 7), round(41.00 - y * PIXEL_DEG, 7)]
+                for x, y in zip(c, r)]
+
+    features = []
+    for i in range(11):
+        for j in range(14):
+            for other in ((i, j + 1), (i + 1, j)):
+                if other[0] > 10 or other[1] > 13 or rng.random() < 0.15:
+                    continue
+                features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "oneway": int(rng.choice([0, 0, 0, 0, 1, -1])),
+                        "off_ground": int(rng.random() < 0.1)},
+                    "geometry": {"type": "LineString",
+                                 "coordinates": street((i, j), other)}})
+    return {"type": "FeatureCollection", "features": features}
+
+
+def sites():
+    """Critical sites as CSV rows, some off the raster or far from a road."""
+    rng = np.random.default_rng(20261225)
+    kinds = ["school", "kindergarten", "hospital", "health_centre", "care_home"]
+    rows = [["name", "category", "lon", "lat"]]
+    for i in range(80):
+        kind = kinds[i % 5] if i >= 6 else ("fire_station", "ambulance_station")[i % 2]
+        # Stations on the high ground in the east, but the first in the west.
+        col = rng.uniform(-20, 420) if i >= 6 else (150 if i == 0 else 330 + 10 * i)
+        rows.append([f'Sítio {i}, "{kind}"', kind,
+                     round(-8.70 + col * PIXEL_DEG, 7),
+                     round(41.00 - rng.uniform(-20, 320) * PIXEL_DEG, 7)])
+    rows.append(["Ilha", "school", -8.6605, 41.02])
+    return rows
+
+
 def write(path, dem):
     with rasterio.open(
         path, 'w', driver='GTiff', height=dem.shape[0], width=dem.shape[1],
@@ -187,6 +237,9 @@ if __name__ == "__main__":
     write(out / "rough.tif", rough())
     (out / "rough_buildings.geojson").write_text(json.dumps(buildings()),
                                                  encoding="utf-8")
+    (out / "rough_roads.geojson").write_text(json.dumps(roads()), encoding="utf-8")
+    with open(out / "rough_sites.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f, lineterminator="\n").writerows(sites())
     (out / "rough_landuse.geojson").write_text(json.dumps(landuse()),
                                                encoding="utf-8")
     (out / "rough_sections.geojson").write_text(json.dumps(sections()),

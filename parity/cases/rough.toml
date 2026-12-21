@@ -19,3 +19,8 @@ tide_zh = 3.8
 buildings = "../dems/rough_buildings.geojson"
 census = "../dems/rough_sections.geojson"
 landuse = "../dems/rough_landuse.geojson"
+
+[access]
+network = "../dems/rough_roads.geojson"
+sites = "../dems/rough_sites.csv"
+detour = 300.0
