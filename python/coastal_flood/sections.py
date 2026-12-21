@@ -17,26 +17,13 @@ import numpy as np
 import rasterio
 from rasterio.crs import CRS
 
-from .exposure import PRICE_YEAR, parse_wkb_polygons
+from .exposure import PRICE_YEAR, locate, parse_wkb_polygons
 
 #: Fields read from the BGRI layer: code, buildings, residents, aged 65 or more.
 CENSUS_FIELDS = ("BGRI2021", "N_EDIFICIOS_CLASSICOS", "N_INDIVIDUOS",
                  "N_INDIVIDUOS_65_OU_MAIS")
 
 CENSUS_SOURCE = "INE, Censos 2021, BGRI 2021 (CC BY 4.0)"
-
-
-def _inside(polygons, x, y):
-    """Which points lie inside, by the even-odd rule over all the rings."""
-    inside = np.zeros(len(x), dtype=bool)
-    for rings in polygons:
-        for ring in rings:
-            for (x0, y0), (x1, y1) in zip(ring[:-1].tolist(), ring[1:].tolist()):
-                if y0 == y1:
-                    continue
-                crossing = (y0 > y) != (y1 > y)
-                inside ^= crossing & (x < x0 + (y - y0) * (x1 - x0) / (y1 - y0))
-    return inside
 
 
 def assess_sections(records, depth_path, census_path, layer=None):
@@ -86,10 +73,8 @@ def assess_sections(records, depth_path, census_path, layer=None):
             "reproject it first, e.g. with ogr2ogr -t_srs")
     fields = dict(zip(meta["fields"], data))
 
-    order = sorted(range(len(records)), key=lambda i: records[i]["anchor"][0])
-    xs = np.array([records[i]["anchor"][0] for i in order], dtype=np.float64)
-    ys = np.array([records[i]["anchor"][1] for i in order], dtype=np.float64)
-    free = np.ones(len(order), dtype=bool)
+    anchors = np.array([r["anchor"] for r in records],
+                       dtype=np.float64).reshape(-1, 2)
 
     def count(name, i):
         value = float(fields[name][i])
@@ -97,24 +82,21 @@ def assess_sections(records, depth_path, census_path, layer=None):
 
     sections = []
     codes = [str(code) for code in fields["BGRI2021"]]
-    for i in sorted(range(len(codes)), key=lambda i: codes[i]):
-        if geometry[i] is None:
-            continue
-        polygons = parse_wkb_polygons(bytes(geometry[i]))
+    order = [i for i in sorted(range(len(codes)), key=lambda i: codes[i])
+             if geometry[i] is not None]
+    shapes = [parse_wkb_polygons(bytes(geometry[i])) for i in order]
+    placed = 0
+    for i, polygons, members in zip(
+            order, shapes, locate(anchors[:, 0], anchors[:, 1], shapes)):
         points = np.concatenate([ring for rings in polygons for ring in rings])
         (west, south), (east, north) = points.min(axis=0), points.max(axis=0)
-        near = slice(np.searchsorted(xs, west, side="left"),
-                     np.searchsorted(xs, east, side="right"))
-        # A building on a shared edge goes to the first section only.
-        found = free[near] & _inside(polygons, xs[near], ys[near])
-        free[near] &= ~found
-        members = sorted(order[near.start + k] for k in np.flatnonzero(found))
+        placed += len(members)
         whole = bool(west >= bounds[0] and south >= bounds[1]
                      and east <= bounds[2] and north <= bounds[3])
         sections.append(_section_record(
             codes[i], whole, [count(name, i) for name in CENSUS_FIELDS[1:]],
             [records[m] for m in members]))
-    return sections, _summarize_sections(sections, int(free.sum()))
+    return sections, _summarize_sections(sections, len(records) - placed)
 
 
 def _section_record(code, whole, census, buildings):

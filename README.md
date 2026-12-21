@@ -311,6 +311,7 @@ With an `[exposure]` table, a run also assesses every building on the depth rast
 [exposure]
 buildings = "espinho_buildings.gpkg"   # polygons in the DEM's CRS (EPSG:4326)
 # layer = "multipolygons"              # optional; the default for .osm.pbf
+landuse = "espinho_cos2025.gpkg"       # optional: DGT COS, also in EPSG:4326
 census = "espinho_bgri.gpkg"           # optional: INE BGRI 2021, also in EPSG:4326
 ```
 
@@ -322,11 +323,21 @@ ogr2ogr -spat -8.70 40.95 -8.60 41.03 -where "building IS NOT NULL" \
 ```
 
 - **Pixels.** A building takes the depth pixels whose centres fall inside it; one too small to contain a centre takes the pixel under it. It is *affected* if any of them is wet. Baseline water has no depth, so a building standing in it is not counted.
-- **Class.** From the OSM `building` tag (house, apartments → residential; retail, school, church → commercial; warehouse, shed → industrial; roof, ruins → counted but not damaged), else from `shop`, `office`, `tourism` or `amenity` (commercial) or `craft` or `man_made` (industrial). An untagged `building=yes` is taken as residential, as most buildings in Portugal are; `class_source` records which tag decided.
+- **Class.** From the OSM `building` tag (house, apartments → residential; retail, school, church → commercial; warehouse, shed → industrial; roof, ruins → counted but not damaged), else from `shop`, `office`, `tourism` or `amenity` (commercial) or `craft` or `man_made` (industrial). If no tag decides, as for a plain `building=yes`, the class comes from the land use where the building stands (below), and failing that is residential, as most buildings in Portugal are. `class_source` records the tag, the land-use code (`cos:1.2.1.2`) or `default`.
+- **Land use.** With `landuse` set, from DGT's *Carta de Uso e Ocupação do Solo* (COS, series 2): residential areas (1.1) → residential; commerce, tourism and public facilities (1.2.1.2, 1.2.2, 1.3) → commercial; industry, farm installations, utilities, ports, airports and quarries (1.2.1.1, 1.2.3, 1.4, 1.5.2, 1.5.3, 1.6) → industrial. Roads, green space, farmland and forest say little about a building and change nothing. An untagged building in wetland or water (8, 9) is not counted as a dwelling.
 - **Damage.** The JRC European depth–damage curve of the class gives the share of the maximum damage at each pixel's depth (0 where dry); the building's damage is the mean share × footprint area × the JRC maximum damage for Portugal (structure plus contents): 617.68 €/m² residential, 870.86 commercial and 720.11 industrial, in 2010 euros ([Huizinga et al. 2017](https://doi.org/10.2760/16510)). These are brought to **2025 prices** with INE's construction cost index for new housing (ICCHN, via Eurostat `sts_copi_a`: 81.0 in 2010, 125.2 in 2025, a factor of 1.546).
 - **An upper bound, and an estimate.** The depth is static, and the JRC values are national averages from construction costs; the figures compare scenarios and places, they do not price a particular building.
 
 Outputs are `buildings.gpkg` (affected buildings, with `class`, `footprint_m2`, `flooded_share`, `depth_max_m`, `depth_mean_m`, `damage_fraction` and `damage_eur`; the sources are in the layer metadata) and `buildings_by_class.csv`.
+
+The COS 2025 GeoPackage (876 MB, CC BY 4.0, "Fonte: Direção-Geral do Território (DGT)") is a public download; cut and reproject the region:
+
+```bash
+curl -O https://geo2.dgterritorio.gov.pt/cos/S2/COS2025/COS2025v1-S2-gpkg.zip
+unzip COS2025v1-S2-gpkg.zip
+ogr2ogr -t_srs EPSG:4326 -spat -8.70 40.95 -8.60 41.03 -spat_srs EPSG:4326 \
+    -nln cos -nlt MULTIPOLYGON espinho_cos2025.gpkg cos2025v1.gpkg cos2025v1
+```
 
 ### Residents, by census section
 
@@ -342,7 +353,7 @@ for code in 0107 0109 0115 1317; do   # Espinho, Santa Maria da Feira, Ovar, Gai
 done
 ```
 
-- **Residents are an estimate.** The census does not say which building people live in, so a section's residents are shared among its dwellings (residential buildings other than garages) by footprint area, whatever their height. Those of every affected dwelling count, even if only a corner is wet.
+- **Residents are an estimate.** The census does not say which building people live in, so a section's residents are shared among its dwellings (residential buildings other than garages, and other than untagged ones in wetland or water) by footprint area, whatever their height. Those of every affected dwelling count, even if only a corner is wet.
 - **Unmapped buildings are not counted.** OpenStreetMap is incomplete. The run prints how many buildings it has against the census count, over the sections wholly inside the raster, and how many residents live in sections without a mapped dwelling; `sections.csv` has both counts per section. OSM may draw a terrace as one building, or count sheds the census leaves out, so the ratio is a guide.
 - **Edges.** `whole` is 0 for a section the raster's edge cuts, some of whose buildings may be missing.
 

@@ -18,7 +18,12 @@ from coastal_flood import (
     run_config,
     save_depth_geotiff,
 )
-from coastal_flood.exposure import footprint_pixels, parse_wkb_polygons, to_pixels
+from coastal_flood.exposure import (
+    footprint_pixels,
+    locate,
+    parse_wkb_polygons,
+    to_pixels,
+)
 from rasterio.transform import from_origin
 from test_depth import write_scenario
 from test_flood_simulation import (
@@ -89,6 +94,33 @@ def test_classes_follow_the_building_tag_then_the_use_tags():
         "residential", "building")
     assert building_class({"building": "yes"}) == ("residential", "default")
     assert building_class({}) == ("residential", "default")
+
+
+def test_land_use_decides_only_when_no_tag_does():
+    untagged = {"building": "yes"}
+    assert building_class(untagged, "1.2.1.1") == ("industrial", "cos:1.2.1.1")
+    assert building_class(untagged, "1.2.1.2") == ("commercial", "cos:1.2.1.2")
+    assert building_class(untagged, "1.1.2.1") == ("residential", "cos:1.1.2.1")
+    # Farmland and roads say little about a building.
+    assert building_class(untagged, "2.1.1.1") == ("residential", "default")
+    assert building_class(untagged, "1.5.1.1") == ("residential", "default")
+    assert building_class({"building": "house"}, "1.2.1.1") == (
+        "residential", "building")
+
+
+def test_locate_sorts_points_into_polygons():
+    def ring(*points):
+        return np.array([*points, points[0]], dtype=float)
+
+    outer = ring((0, 0), (4, 0), (4, 4), (0, 4))
+    hole = ring((1, 1), (2, 1), (2, 2), (1, 2))
+    far, late = ring((6, 0), (8, 0), (7, 3)), ring((3, 0), (9, 0), (9, 9), (3, 9))
+    xs = np.array([7.0, 0.5, 1.5, 3.5, 20.0, 5.0])
+    ys = np.array([1.0, 3.0, 1.5, 0.5, 1.0, 8.0])
+    found = locate(xs, ys, [[[outer, hole], [far]], [[late]]])
+    # The hole's point is in neither; the overlap goes to the first.
+    assert [f.tolist() for f in found] == [[0, 1, 3], [5]]
+    assert [f.tolist() for f in locate(xs[:0], ys[:0], [[[outer]]])] == [[]]
 
 
 def test_damage_curves_match_the_jrc_table():
@@ -223,6 +255,50 @@ def test_run_config_writes_the_building_outputs(tmp_path):
     assert lines[-1].startswith("all,5,")
     assert float(lines[-1].split(",")[3]) == pytest.approx(
         meta["exposure"]["damage_eur"], abs=0.01)
+
+
+def write_landuse(path, code="cos25v1_n4_c"):
+    """Industry around the pond and the bakery, marsh round the upland house."""
+    features = []
+    for value, west, north, east, south in (
+            ("1.2.1.1", 30, 55, 170, 119), ("8.1.2.1", 90, 5, 110, 20)):
+        ring = [lonlat(*p) for p in ((west, north), (east, north), (east, south),
+                                     (west, south), (west, north))]
+        features.append({"type": "Feature", "properties": {code: value},
+                         "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": features}),
+                    encoding="utf-8")
+    return path
+
+
+def test_land_use_classifies_untagged_buildings(tmp_path):
+    write_buildings(tmp_path / "b.geojson", BUILDINGS + [
+        ("bare", {"building": "yes"}, [[(42, 100), (46, 100), (46, 104), (42, 104)]]),
+        ("marsh", {"building": "yes"}, [[(95, 6), (97, 6), (97, 8), (95, 8)]])])
+    write_landuse(tmp_path / "cos.geojson")
+    case = write_scenario(tmp_path)
+    with open(case, "a", encoding="utf-8") as f:
+        f.write('[exposure]\nbuildings = "b.geojson"\nlanduse = "cos.geojson"\n')
+    meta = run_config(case)
+    industrial = meta["exposure"]["by_class"]["industrial"]
+    assert industrial["buildings"] == 2  # the shed, and "bare"
+
+    records, _ = assess_buildings(
+        tmp_path / "out" / "depth.tif", tmp_path / "b.geojson", include_dry=True,
+        landuse_path=tmp_path / "cos.geojson")
+    by_id = {r["building_id"]: r for r in records}
+    assert by_id["bare"]["class_source"] == "cos:1.2.1.1"
+    assert by_id["bakery"]["class_source"] == "shop"
+    assert by_id["marsh"]["class"] == "residential" and not by_id["marsh"]["dwelling"]
+    assert by_id["upland"]["dwelling"]  # tagged as a house
+
+
+def test_a_layer_that_is_not_cos_is_refused(tmp_path):
+    depth_path = write_depth(tmp_path)
+    buildings = write_buildings(tmp_path / "b.geojson")
+    landuse = write_landuse(tmp_path / "cos.geojson", code="landuse")
+    with pytest.raises(ValueError, match="COS"):
+        assess_buildings(depth_path, buildings, landuse_path=landuse)
 
 
 def test_exposure_needs_depth(tmp_path):

@@ -72,6 +72,28 @@ const BUILDING_VALUES = (
         "proposed", "no"]),
 )
 
+"""
+Damage class by COS land-use code (Carta de Uso e Ocupação do Solo, series 2,
+level 4; Direção-Geral do Território, CC BY 4.0), matched by prefix. Codes that
+say little about a building (roads, car parks, green space, farmland, forest,
+...) are left out, and leave the default in place.
+"""
+const LANDUSE_PREFIXES = (
+    ("1.1.", "residential"),    # residential built-up areas
+    ("1.2.1.1", "industrial"),  # industry and logistics
+    ("1.2.1.2", "commercial"),  # commerce and services
+    ("1.2.2.", "commercial"),   # tourism, camp sites
+    ("1.2.3.", "industrial"),   # farm and aquaculture installations
+    ("1.3.", "commercial"),     # education, health, culture, sport, ...
+    ("1.4.", "industrial"),     # energy, water, waste, military
+    ("1.5.2.", "industrial"),   # ports, shipyards, marinas
+    ("1.5.3.", "industrial"),   # airports, aerodromes
+    ("1.6.", "industrial"),     # mines and quarries
+)
+
+"COS codes of wetland and water: a building there is a home only if OSM says so."
+const UNINHABITED_LANDUSE = ("8.", "9.")
+
 "Residential `building=*` values where nobody lives."
 const NOT_DWELLINGS = ("garage", "garages")
 
@@ -85,14 +107,15 @@ const BUILDING_FIELDS = ("building_id", "class", "class_source", "footprint_m2",
 
 
 """
-    building_class(tags)
+    building_class(tags, landuse=nothing)
 
 Damage class of a building from its OSM tags (a `Dict` of tag values, `nothing`
-or empty for absent ones): one of [`CLASSES`](@ref), and the tag that decided it,
-or `"default"` for an untagged building, taken to be residential, as most
-buildings in Portugal are.
+or empty for absent ones), or failing that from `landuse`, the COS level-4 code
+where it stands, such as `"1.2.1.2"`. Returns one of [`CLASSES`](@ref), and the
+tag that decided it, `"cos:"` and the code, or `"default"` when neither says and
+the building is taken to be residential, as most buildings in Portugal are.
 """
-function building_class(tags::AbstractDict)
+function building_class(tags::AbstractDict, landuse::Union{Nothing,AbstractString}=nothing)
     tag(key) = (v = get(tags, key, nothing); v === nothing || isempty(v) ? nothing : v)
     value = something(tag("building"), "")
     for (name, values) in BUILDING_VALUES
@@ -104,7 +127,86 @@ function building_class(tags::AbstractDict)
     for key in ("craft", "man_made")
         tag(key) === nothing || return ("industrial", key)
     end
+    if landuse !== nothing
+        for (prefix, name) in LANDUSE_PREFIXES
+            startswith(landuse, prefix) && return (name, "cos:$landuse")
+        end
+    end
     return ("residential", "default")
+end
+
+
+"""
+    locate(xs, ys, shapes)
+
+Sort points into polygons, by the even-odd rule over all their rings. Returns
+for each shape (polygons as `parse_wkb_polygons` returns them) the indices of
+its points, ascending. A point on an edge that two shapes share, or where
+shapes overlap, goes to the first.
+"""
+function locate(xs::Vector{Float64}, ys::Vector{Float64},
+                shapes::Vector{Vector{Vector{Matrix{Float64}}}})
+    order = sortperm(ys)
+    x, y = xs[order], ys[order]
+    free = trues(length(order))
+    inside = falses(length(order))
+    result = Vector{Int}[]
+    for polygons in shapes
+        first, last = length(order) + 1, 0
+        for rings in polygons, ring in rings, i in 1:size(ring, 1) - 1
+            x0, y0, x1, y1 = ring[i, 1], ring[i, 2], ring[i + 1, 1], ring[i + 1, 2]
+            # The points level with the edge: those with (y0 > y) != (y1 > y).
+            low, high = searchsortedfirst(y, min(y0, y1)), searchsortedfirst(y, max(y0, y1)) - 1
+            high < low && continue
+            first, last = min(first, low), max(last, high)
+            for k in low:high
+                inside[k] ⊻= x[k] < x0 + (y[k] - y0) * (x1 - x0) / (y1 - y0)
+            end
+        end
+        found = Int[]
+        for k in first:last
+            if inside[k] && free[k]
+                free[k] = false
+                push!(found, order[k])
+            end
+            inside[k] = false
+        end
+        push!(result, sort!(found))
+    end
+    return result
+end
+
+
+# Codes and polygons of a COS layer that touch `bounds`. The code is in the
+# field cos..._n4_c, whose full name varies with the edition.
+function read_landuse(path::AbstractString, bounds, raster_ref, layer)
+    codes, shapes = String[], Vector{Vector{Matrix{Float64}}}[]
+    ArchGDAL.read(path) do ds
+        lyr = layer === nothing ? ArchGDAL.getlayer(ds, 0) : ArchGDAL.getlayer(ds, layer)
+        defn = ArchGDAL.layerdefn(lyr)
+        names = [ArchGDAL.getname(ArchGDAL.getfielddefn(defn, i))
+                 for i in 0:ArchGDAL.nfield(defn) - 1]
+        fields = filter(n -> occursin(r"^cos.*_n4_c$"i, n), names)
+        length(fields) == 1 || throw(ArgumentError(
+            "$path is not a COS series 2 layer: expected one field named " *
+            "cos..._n4_c, found $(length(fields))"))
+        ref = ArchGDAL.getspatialref(lyr)
+        if Ptr{Cvoid}(ref.ptr) == C_NULL ||
+           GDAL.osrissame(ArchGDAL.importWKT(ArchGDAL.toWKT(ref)), raster_ref) == 0
+            throw(ArgumentError(
+                "$path is not in the depth raster's CRS; reproject it first, " *
+                "e.g. with ogr2ogr -t_srs"))
+        end
+        ArchGDAL.setspatialfilter!(lyr, bounds...)
+        for feature in lyr
+            geom = ArchGDAL.getgeom(feature)
+            Ptr{Cvoid}(geom.ptr) == C_NULL && continue
+            ArchGDAL.flattento2d!(geom)
+            push!(codes, string(ArchGDAL.getfield(feature, only(fields))))
+            push!(shapes, parse_wkb_polygons(ArchGDAL.toWKB(geom)))
+        end
+    end
+    return codes, shapes
 end
 
 
@@ -340,7 +442,8 @@ end
 
 
 """
-    assess_buildings(depth_path, buildings_path; layer=nothing, include_dry=false)
+    assess_buildings(depth_path, buildings_path; layer=nothing, include_dry=false,
+                     landuse_path=nothing, landuse_layer=nothing)
 
 Depth and damage for every building on the depth raster (in metres, NaN where
 dry: `depth.tif` or `merged_depth.vrt`). The buildings must be in the raster's
@@ -348,14 +451,16 @@ CRS; see [`read_buildings`](@ref).
 
 Returns `(records, summary)`: one `Dict` per affected building (at least one
 flooded pixel), with the keys of `BUILDING_FIELDS` plus `"wkb"`, `"anchor"` (its
-mean exterior vertex, in the raster's CRS) and `"dwelling"` (residential, and
-not a garage), in the order the buildings were read; and a summary with the
+mean exterior vertex, in the raster's CRS) and `"dwelling"` (residential, not a
+garage, and not an untagged building in wetland or water), in the order the buildings were read; and a summary with the
 same keys as in Python. With `include_dry=true` every building on the raster
 gets a record, with zero depth and damage for the dry ones; the summary is the
-same either way.
+same either way. `landuse_path` names COS polygons in the raster's CRS, for the
+class of buildings whose tags do not give one; see [`building_class`](@ref).
 """
 function assess_buildings(depth_path::AbstractString, buildings_path::AbstractString;
-                          layer=nothing, include_dry::Bool=false)
+                          layer=nothing, include_dry::Bool=false,
+                          landuse_path=nothing, landuse_layer=nothing)
     results = Dict{Int,Dict{String,Any}}()
     considered = 0
     wkbs = Vector{UInt8}[]
@@ -373,6 +478,16 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
         end
 
         footprints = [to_pixels(parse_wkb_polygons(w), gt) for w in wkbs]
+        landuse = Vector{Union{Nothing,String}}(nothing, length(footprints))
+        if landuse_path !== nothing
+            unclear = [i for i in eachindex(tags) if building_class(tags[i])[2] == "default"]
+            points = [map_anchor(footprints[i], gt) for i in unclear]
+            codes, shapes = read_landuse(landuse_path, bounds, raster_ref, landuse_layer)
+            for (code, found) in zip(codes, locate(Float64[p[1] for p in points],
+                                                   Float64[p[2] for p in points], shapes))
+                landuse[unclear[found]] .= code
+            end
+        end
         order = [i for (i, fp) in enumerate(footprints)
                  if fp.row_range[2] >= 0 && fp.row_range[1] < height &&
                     fp.col_range[2] >= 0 && fp.col_range[1] < width]
@@ -399,7 +514,8 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
                 considered += 1
                 depths = Float32[strip[c - left + 1, r - top + 1] for (r, c) in pixels]
                 all(isnan, depths) && !include_dry && continue
-                results[i] = building_record(ids[i], tags[i], fp, depths, gt, geographic)
+                results[i] = building_record(ids[i], tags[i], fp, depths, gt, geographic,
+                                             landuse[i])
             end
         end
     end
@@ -414,9 +530,15 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
 end
 
 
+# Mean exterior vertex in the raster's CRS.
+map_anchor(fp::Footprint, gt::Vector{Float64}) =
+    (gt[1] + fp.anchor[1] * gt[2], gt[4] + fp.anchor[2] * gt[6])
+
+
 function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
-                         gt::Vector{Float64}, geographic::Bool)
-    class, source = building_class(tags)
+                         gt::Vector{Float64}, geographic::Bool,
+                         landuse::Union{Nothing,String}=nothing)
+    class, source = building_class(tags, landuse)
     pixel_area = if geographic
         lat = gt[4] + fp.anchor[2] * gt[6]
         pixel_dimensions_m(gt, lat)[3]
@@ -449,9 +571,10 @@ function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
         "depth_mean_m" => isempty(wet) ? 0.0 : total / length(wet),
         "damage_fraction" => fraction,
         "damage_eur" => max_damage_eur_m2(class) * footprint_m2 * fraction,
-        "anchor" => (gt[1] + fp.anchor[1] * gt[2], gt[4] + fp.anchor[2] * gt[6]),
+        "anchor" => map_anchor(fp, gt),
         "dwelling" => class == "residential" &&
-                      !(something(tags["building"], "") in NOT_DWELLINGS),
+                      !(something(tags["building"], "") in NOT_DWELLINGS) &&
+                      !(landuse !== nothing && any(p -> startswith(landuse, p), UNINHABITED_LANDUSE)),
     )
 end
 

@@ -19,8 +19,8 @@ const BUILDINGS = [
 
 lonlat(col, row) = [ORIGIN_LON + col * PIXEL_DEG, ORIGIN_LAT - row * PIXEL_DEG]
 
-function write_buildings(path)
-    features = map(BUILDINGS) do (name, tags, rings)
+function write_buildings(path, buildings=BUILDINGS)
+    features = map(buildings) do (name, tags, rings)
         props = join(["\"id\": \"$name\""; ["\"$k\": \"$v\"" for (k, v) in tags]], ", ")
         coords = join(["[" * join([string(lonlat(p...)) for p in [ring; ring[1:1]]], ", ") * "]"
                        for ring in rings], ", ")
@@ -45,6 +45,25 @@ pixel_area_at(row) = pixel_dimensions_m(
         @test building_class(d("building" => "house", "shop" => "x")) == ("residential", "building")
         @test building_class(d("building" => "yes", "shop" => nothing)) == ("residential", "default")
         @test building_class(d()) == ("residential", "default")
+    end
+
+    @testset "land use decides only when no tag does" begin
+        untagged = Dict("building" => "yes")
+        @test building_class(untagged, "1.2.1.1") == ("industrial", "cos:1.2.1.1")
+        @test building_class(untagged, "1.2.1.2") == ("commercial", "cos:1.2.1.2")
+        @test building_class(untagged, "1.1.2.1") == ("residential", "cos:1.1.2.1")
+        @test building_class(untagged, "2.1.1.1") == ("residential", "default")
+        @test building_class(untagged, "1.5.1.1") == ("residential", "default")
+        @test building_class(Dict("building" => "house"), "1.2.1.1") == ("residential", "building")
+    end
+
+    @testset "locate sorts points into polygons" begin
+        ring(points...) = reduce(vcat, [Float64[x y] for (x, y) in (points..., points[1])])
+        outer, hole = ring((0, 0), (4, 0), (4, 4), (0, 4)), ring((1, 1), (2, 1), (2, 2), (1, 2))
+        far, late = ring((6, 0), (8, 0), (7, 3)), ring((3, 0), (9, 0), (9, 9), (3, 9))
+        xs, ys = [7.0, 0.5, 1.5, 3.5, 20.0, 5.0], [1.0, 3.0, 1.5, 0.5, 1.0, 8.0]
+        @test CoastalFlood.locate(xs, ys, [[[outer, hole], [far]], [[late]]]) == [[1, 2, 4], [6]]
+        @test CoastalFlood.locate(Float64[], Float64[], [[[outer]]]) == [Int[]]
     end
 
     @testset "damage curves match the JRC table" begin
@@ -128,6 +147,33 @@ pixel_area_at(row) = pixel_dimensions_m(
                    by_id["bakery"]["pixels"]) == ("commercial", "shop", 84)
             @test summary["damage_eur"] ≈ sum(r["damage_eur"] for r in records)
             @test summary["by_class"]["commercial"]["buildings"] == 2
+        end
+
+        @testset "land use classifies untagged buildings" begin
+            path = write_buildings(joinpath(tmp, "more.geojson"), [BUILDINGS;
+                ("bare", ["building" => "yes"], [[(42, 100), (46, 100), (46, 104), (42, 104)]]);
+                ("marsh", ["building" => "yes"], [[(95, 6), (97, 6), (97, 8), (95, 8)]])])
+            function write_landuse(name; code="cos25v1_n4_c")
+                parts = map((("1.2.1.1", 30, 55, 170, 119), ("8.1.2.1", 90, 5, 110, 20))) do (v, w, n, e, s)
+                    ring = join(string.([lonlat(w, n), lonlat(e, n), lonlat(e, s),
+                                         lonlat(w, s), lonlat(w, n)]), ", ")
+                    """{"type": "Feature", "properties": {"$code": "$v"},
+                        "geometry": {"type": "Polygon", "coordinates": [[$ring]]}}"""
+                end
+                write(joinpath(tmp, name),
+                      """{"type": "FeatureCollection", "features": [$(join(parts, ", "))]}""")
+                return joinpath(tmp, name)
+            end
+            records, summary = assess_buildings(depth_path, path; include_dry=true,
+                                                landuse_path=write_landuse("cos.geojson"))
+            by_id = Dict(r["building_id"] => r for r in records)
+            @test summary["by_class"]["industrial"]["buildings"] == 2
+            @test by_id["bare"]["class_source"] == "cos:1.2.1.1"
+            @test by_id["bakery"]["class_source"] == "shop"
+            @test by_id["marsh"]["class"] == "residential" && !by_id["marsh"]["dwelling"]
+            @test by_id["upland"]["dwelling"]
+            @test_throws ArgumentError assess_buildings(
+                depth_path, path; landuse_path=write_landuse("no.geojson"; code="landuse"))
         end
 
         @testset "buildings in another CRS are refused" begin

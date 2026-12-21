@@ -146,6 +146,31 @@ def sections():
     return {"type": "FeatureCollection", "features": features}
 
 
+def landuse():
+    """
+    A COS land-use layer over the rough DEM: 22 x 16 tilted cells sharing their
+    edges, with codes that give each class, or none.
+    """
+    rng = np.random.default_rng(20261223)
+    codes = ["1.1.2.1", "1.2.1.1", "1.2.1.2", "1.3.1.1", "1.5.1.1", "2.1.1.1",
+             "8.1.2.1"]
+
+    def corner(i, j):
+        return [round(-8.70 + (21 * j + 3 * i - 30) * PIXEL_DEG, 9),
+                round(41.00 - (21 * i + 2 * j - 20) * PIXEL_DEG, 9)]
+
+    features = []
+    for i in range(16):
+        for j in range(22):
+            ring = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1),
+                    corner(i + 1, j), corner(i, j)]
+            features.append({
+                "type": "Feature",
+                "properties": {"cos25v1_n4_c": codes[int(rng.integers(len(codes)))]},
+                "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    return {"type": "FeatureCollection", "features": features}
+
+
 def write(path, dem):
     with rasterio.open(
         path, 'w', driver='GTiff', height=dem.shape[0], width=dem.shape[1],
@@ -162,5 +187,7 @@ if __name__ == "__main__":
     write(out / "rough.tif", rough())
     (out / "rough_buildings.geojson").write_text(json.dumps(buildings()),
                                                  encoding="utf-8")
+    (out / "rough_landuse.geojson").write_text(json.dumps(landuse()),
+                                               encoding="utf-8")
     (out / "rough_sections.geojson").write_text(json.dumps(sections()),
                                                 encoding="utf-8")

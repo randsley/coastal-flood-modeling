@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Land use for untagged buildings.** `landuse` in the `[exposure]` table names
+  a layer of DGT's land-use map (COS, series 2). A building whose OSM tags give
+  no class takes it from the land use where it stands, recorded in
+  `class_source` as `cos:` and the code; untagged buildings in wetland or water
+  hold no residents. `building_class` and
+  `assess_buildings` gain land-use arguments.
 - **Residents by census section.** `census` in the `[exposure]` table names an
   INE BGRI 2021 layer. Runs then write `sections.csv`: per census subsection the
   affected buildings, the estimated residents and residents aged 65 or more in
