@@ -174,7 +174,8 @@ function fold(title, ...children) {
 
 const t = data.totals, sc = data.scenario;
 const rows = [['Buildings flooded', integer(t.buildings_affected)],
-              ['Damage, ' + t.price_year + ' prices', '€' + (t.damage_eur / 1e6).toFixed(1) + ' million']];
+              ['Damage, ' + t.price_year + ' prices', t.damage_eur < 1e6 ? '€' + (Math.round(t.damage_eur / 1e3) * 1e3).toLocaleString('en')
+                : '€' + (t.damage_eur / 1e6).toFixed(1) + ' million']];
 if (t.residents_affected !== null)
   rows.push(['Residents in flooded homes', integer(t.residents_affected)]);
 if (access && t.residents_affected !== null)

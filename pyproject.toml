@@ -27,6 +27,7 @@ Repository = "https://github.com/randsley/coastal-flood-modeling"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff"]
+docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6,<10"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/coastal_flood"]

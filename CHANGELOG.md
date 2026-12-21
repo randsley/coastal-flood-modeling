@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Documentation site**, built with MkDocs from `website/`, with a live map of
+  Espinho, published at https://randsley.github.io/coastal-flood-modeling/ on
+  every push to `main`. It takes over most of the README and both tiling guides.
 - **Scenario report.** `report.html` sums a run up on one A4 page in Portuguese
   and one in English: area, depth, damage, residents, critical sites and a table
   of municipalities, with the limits of the figures. New function: `save_report`.

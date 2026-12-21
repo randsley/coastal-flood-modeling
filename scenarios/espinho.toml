@@ -29,7 +29,7 @@ datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
 # water_mask_is_land = false
 
 # Buildings: depth and damage per building, from an OSM extract in EPSG:4326
-# (see the README for the ogr2ogr command).
+# (see website/impact.md for the ogr2ogr command).
 #
 # [exposure]
 # buildings = "../data/espinho_buildings.gpkg"
@@ -37,7 +37,7 @@ datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
 # census = "../data/espinho_bgri.gpkg"   # INE BGRI 2021, for residents
 #
 # Roads and critical sites, for who is cut off; made by `coastal-flood
-# build-network` (see the README).
+# build-network` (see website/impact.md).
 #
 # [access]
 # network = "../data/ca_network.gpkg"

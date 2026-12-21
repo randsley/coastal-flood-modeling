@@ -1,0 +1,45 @@
+site_name: Coastal flood simulation
+site_url: https://randsley.github.io/coastal-flood-modeling/
+site_description: Coastal flood simulation for Portugal from 50 cm terrain data
+site_author: Nigel Randsley
+repo_url: https://github.com/randsley/coastal-flood-modeling
+edit_uri: edit/main/website/
+# Not docs/: that folder holds private working documents, and MkDocs publishes
+# everything in its source folder.
+docs_dir: website
+theme:
+  name: material
+  font: false            # no fonts from Google
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: blue
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: blue
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features: [navigation.footer, content.code.copy, search.highlight]
+nav:
+  - Home: index.md
+  - Espinho, live: demo.md
+  - Installation and data: install.md
+  - Usage: usage.md
+  - Large regions: tiling.md
+  - Method: method.md
+  - Buildings, residents and access: impact.md
+  - Output files: outputs.md
+  - Results: results.md
+  - Troubleshooting: troubleshooting.md
+markdown_extensions:
+  - attr_list
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed: {alternate_style: true}
+validation:
+  links: {anchors: warn, unrecognized_links: warn}
