@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker container for reproducible environment
 
 ### Changed
-- The Caminha→Aveiro scenario reaches 8.42° W and 40.45° N, because the old box
-  cut the flood near Estarreja, Cacia and Vagos. Newly inundated land is now
-  87.350 km² (68.963 km² before).
+- The Caminha→Aveiro scenario reaches 8.42° W, 40.45° N and 42.03° N, because the
+  old box cut the flood near Estarreja, Cacia, Vagos and Caminha. Newly inundated
+  land is now 93.315 km² (68.963 km² before), 3.3 km² of it on the Spanish bank of
+  the Minho.
 - **Breaking: the scripts are now packages**, `coastal_flood` for Python and
   `CoastalFlood` for Julia, with the same function names as before.
 
