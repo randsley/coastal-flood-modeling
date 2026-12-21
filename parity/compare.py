@@ -21,17 +21,22 @@ buildings in every class. The class tables (buildings_by_class.csv) must agree
 to 0.01 as written, and so must the census tables (sections.csv), which must
 place some residents in affected dwellings. The access outputs (access.gpkg,
 sites.csv, sections_access.csv) must have the same access classes and statuses,
-and distances within the same tolerances.
+and distances within the same tolerances. The impact maps (impact_map.html) must
+hold the same data and the same depth pixels.
 """
 
+import base64
 import csv
+import json
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import pyogrio
 import pyogrio.raw
 import rasterio
+from PIL import Image
 
 TRANSFORM_TOLERANCE_DEG = 1e-12
 DEPTH_TOLERANCE_M = 1e-6
@@ -203,6 +208,48 @@ def access_layer_differences(python_file, julia_file):
     return found
 
 
+def map_data(path):
+    """The data of an impact map, with its images decoded to pixels."""
+    page = Path(path).read_text(encoding="utf-8")
+    text = page.split('<script id="data" type="application/json">')[1]
+    data = json.loads(text.split("</script>")[0])
+    for image in data["depth"]:
+        png = base64.b64decode(image["png"].split(",")[1])
+        image["png"] = np.asarray(Image.open(BytesIO(png)).convert("RGBA"))
+    return data
+
+
+def first_difference(a, b, where="data"):
+    """Where two JSON values differ by more than the last digit written."""
+    if isinstance(a, np.ndarray):
+        return None if np.array_equal(a, b) else f"{where}: pixels differ"
+    if isinstance(a, dict) and isinstance(b, dict):
+        if a.keys() != b.keys():
+            return f"{where}: keys differ"
+        pairs = [(a[k], b[k], f"{where}.{k}") for k in a]
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return f"{where}: {len(a)} != {len(b)} items"
+        pairs = [(x, y, f"{where}[{i}]") for i, (x, y) in enumerate(zip(a, b))]
+    elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        # Degrees have six decimals, below 180; other figures one or two.
+        tolerance = 1.1e-6 if where.endswith((".lon", ".lat", "]")) else 0.11
+        return None if abs(a - b) <= tolerance else f"{where}: {a} != {b}"
+    else:
+        return None if a == b else f"{where}: {a!r} != {b!r}"
+    return next((d for d in (first_difference(*p) for p in pairs) if d), None)
+
+
+def map_differences(python_file, julia_file):
+    a, b = map_data(python_file), map_data(julia_file)
+    found = first_difference(a, b)
+    if found:
+        return [found]
+    if not (a["depth"] and a["buildings"] and a["roads"] and a["sites"]):
+        return ["a layer is empty: the check would pass trivially"]
+    return []
+
+
 def main(python_dir, julia_dir):
     python_dir, julia_dir = Path(python_dir), Path(julia_dir)
     files = {d: {p.relative_to(d) for p in d.rglob("*.tif")}
@@ -228,7 +275,8 @@ def main(python_dir, julia_dir):
                              ("sections.csv", section_differences),
                              ("sections_access.csv", access_table_differences),
                              ("sites.csv", access_table_differences),
-                             ("access.gpkg", access_layer_differences)):
+                             ("access.gpkg", access_layer_differences),
+                             ("impact_map.html", map_differences)):
         names = {d: {p.relative_to(d) for p in d.rglob(pattern)}
                  for d in (python_dir, julia_dir)}
         for name in sorted(names[python_dir] ^ names[julia_dir]):

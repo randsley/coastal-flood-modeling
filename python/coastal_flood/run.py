@@ -16,6 +16,7 @@ from .exposure import (
     save_buildings_gpkg,
     save_class_table,
 )
+from .impact import save_impact_map
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .sections import assess_sections, print_section_summary, save_section_table
 from .simulation import run_simulation_on_vrt
@@ -34,7 +35,8 @@ def run_config(path, output=None):
     returned dict gains an "exposure" summary; if the table names a census
     layer, sections.csv too, and a "sections" summary. An [access] table adds
     access.gpkg, sites.csv and, with a census, sections_access.csv, and an
-    "access" summary.
+    "access" summary. Unless the file sets html_maps = false, impact_map.html
+    shows all of it.
 
     Parameters
     ----------
@@ -121,7 +123,7 @@ def _exposure(config, depth_path, output, result):
     save_class_table(summary, output / "buildings_by_class.csv")
     print_exposure_summary(summary)
     result["exposure"] = summary
-    sections = None
+    sections = totals = access = None
     if config.census is not None:
         sections, totals = assess_sections(records, depth_path, config.census,
                                            config.census_layer)
@@ -140,3 +142,8 @@ def _exposure(config, depth_path, output, result):
                                       output / "sections_access.csv")
         print_access_summary(access["summary"])
         result["access"] = access["summary"]
+    if config.html_maps:
+        save_impact_map(records, depth_path, summary,
+                        {"tide_zh": config.tide_zh, "surge": config.surge,
+                         "slr": config.slr},
+                        output / "impact_map.html", sections=totals, access=access)

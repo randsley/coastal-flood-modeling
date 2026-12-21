@@ -38,6 +38,7 @@ from .exposure import (
     save_class_table,
 )
 from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
+from .impact import save_impact_map
 from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .run import run_config
@@ -64,7 +65,7 @@ __all__ = [
     "building_class", "damage_fraction", "max_damage_eur_m2", "read_buildings",
     "save_buildings_gpkg", "save_class_table", "assess_sections",
     "save_section_table", "assess_access", "build_network", "save_access_gpkg",
-    "save_section_access_table", "save_site_table",
+    "save_section_access_table", "save_site_table", "save_impact_map",
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
     "DEPTH_BAND_LABELS", "GlobalSeedMask", "depth_band_index", "depth_statistics",
     "save_depth_geotiff", "static_depth",

@@ -178,7 +178,36 @@ make_graph(lines...; oneway=zeros(Int, length(lines))) = CoastalFlood.RoadGraph(
             @test_throws ArgumentError assess(; roads=buildings)
         end
 
+        @testset "the impact map holds every layer" begin
+            odd = write_sites(joinpath(dir, "script.csv"),
+                              [SITES; ("</script><b>\\", "school", 100, 12)])
+            access = assess(; sites_path=odd, emergency_depth=0.6)
+            file = save_impact_map(records, depth, meta["exposure"],
+                                   Dict("tide_zh" => 3.8, "surge" => 0, "slr" => 1),
+                                   joinpath(dir, "map.html"); access)
+            text = split(split(read(file, String), "type=\"application/json\">")[2], "</script>")[1]
+            @test endswith(text, "}") && occursin("\"\\u003c/script>\\u003cb>\\\\\"", text)
+            data = CoastalFlood.impact_data(records, depth, meta["exposure"],
+                Dict("tide_zh" => 3.8, "surge" => 0, "slr" => 1); access)
+            @test data["sites"][2]["distance_car_m"] === nothing
+            @test data["totals"]["residents_affected"] === nothing
+            ids = [b["id"] for b in data["buildings"]]
+            @test "sea" in ids && !("upland" in ids)
+            @test length(data["roads"]) == 1 && data["roads"][1]["depth_m"] == 0.5
+            @test_throws ArgumentError CoastalFlood.write_json(IOBuffer(), NaN)
+        end
+
+        @testset "depth images keep the greatest depth" begin
+            @test CoastalFlood.block_maxima(Float32[NaN 0.2 NaN; 0.7 NaN NaN; NaN NaN 1], 2) ==
+                  Float32[0.7 0; 0 1]
+            images, bounds = CoastalFlood.depth_images(depth; max_pixels=2134)
+            (south, west), (north, east) = only(images)["bounds"]
+            @test (north, west) == (bounds[2][1], bounds[1][2])
+            @test east - west ≈ 162 * PIXEL_DEG
+        end
+
         @testset "run_config writes the access outputs" begin
+            @test isfile(joinpath(dir, "out", "impact_map.html"))
             @test meta["access"]["depth_limits_m"] == Dict("emergency" => 0.6, "car" => 0.3)
             ArchGDAL.read(joinpath(dir, "out", "access.gpkg")) do ds
                 @test ArchGDAL.nfeature(ArchGDAL.getlayer(ds, "roads")) > 0
