@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cover their contents.
 
 ### Fixed
+- **Building the mosaic could silently leave tiles out.** DGT names the same
+  coordinate system differently in different tiles, and GDAL skipped those that
+  did not match the first. `coastal-flood build-vrt` now uses them all, and fails
+  if the systems really differ or a tile is missing from the result.
 - `plot_results` failed for any region that was not square.
 - **Tiled runs with `downsample > 1` were not on a common grid.** Each tile was
   decimated from its own corner, so neighbouring tiles sampled different source
