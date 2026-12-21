@@ -177,9 +177,9 @@ inflates the figure by an order of magnitude.
   of the DEM-derived mask. Optional; no polygon is required.
 - `water_polygon_is_land::Bool=false`: true if the polygon delineates land.
 - `downsample::Integer=1`: integer decimation factor applied when reading.
-- `global_seed=nothing`: a [`GlobalSeedMask`](@ref) restricting where this
-  window's border may let water in. Pass it when `bounds` is a tile of a larger
-  region; `process_tiles` builds and passes it for you.
+- `borders=nothing`: a [`TileBorders`](@ref) saying where this window's border
+  may let water in. Pass it when `bounds` is a tile of a larger region;
+  `process_tiles` builds and passes it for you.
 - `return_depth::Bool=false`: also return the static flood depth over newly
   inundated land (see [`static_depth`](@ref)), and add its statistics to the
   metadata.
@@ -217,7 +217,7 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                water_mask_path=nothing,
                                water_polygon_is_land::Bool=false,
                                downsample::Integer=1,
-                               global_seed=nothing,
+                               borders=nothing,
                                return_depth::Bool=false,
                                verbose::Bool=true)
 
@@ -245,15 +245,15 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     end
 
     # --- 2. SCENARIO FLOODING ------------------------------------------
-    scenario_border = global_seed === nothing ? nothing :
-        border_allowed(global_seed, :scenario, window.geotransform, size(dem))
-    baseline_border = global_seed === nothing ? nothing :
-        border_allowed(global_seed, :baseline, window.geotransform, size(dem))
+    allowed(which) = borders === nothing ? nothing :
+        border_mask(borders, which, size(dem))
+    nodata_border = allowed(:nodata)
 
     verbose && println("Calculating hydrological connectivity (scenario)...")
     scenario = connected_flood(dem, levels.flood_threshold;
                                nodata_mask=window.nodata_mask,
-                               border_allowed=scenario_border)
+                               border_allowed=allowed(:scenario),
+                               nodata_border_allowed=nodata_border)
 
     # --- 3. BASELINE WATER ---------------------------------------------
     local baseline, baseline_source
@@ -267,7 +267,8 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
         verbose && println("Calculating hydrological connectivity (baseline)...")
         baseline = connected_flood(dem, levels.baseline_threshold;
                                    nodata_mask=window.nodata_mask,
-                                   border_allowed=baseline_border)
+                                   border_allowed=allowed(:baseline),
+                                   nodata_border_allowed=nodata_border)
         baseline_source = "morphological"
     end
 
@@ -289,8 +290,6 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     end
     metadata["baseline_source"] = baseline_source
     metadata["downsample"] = Int(downsample)
-    metadata["global_seed_downsample"] =
-        global_seed === nothing ? nothing : global_seed.downsample
     metadata["bounds_requested"] = bounds
     metadata["geotransform"] = window.geotransform
     metadata["crs"] = window.crs

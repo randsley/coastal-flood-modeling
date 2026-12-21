@@ -109,8 +109,7 @@ def test_tiled_depth_reproduces_the_single_pass(tmp_path):
             path, tiles, SCENARIO_TIDE, 0.0, 0.0,
             output_dir=str(tmp_path / f"tiles{downsample}"),
             datum_offset=DATUM_OFFSET, baseline_tide_zh=BASELINE_TIDE,
-            save_individual_maps=False, downsample=downsample,
-            global_seed_downsample=1)
+            save_individual_maps=False, downsample=downsample)
         assert totals["tiles_failed"] == 0
 
         mosaic = np.full(single.shape, -1.0, dtype=np.float32)

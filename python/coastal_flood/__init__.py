@@ -15,6 +15,7 @@ from .access import (
     save_section_access_table,
     save_site_table,
 )
+from .borders import TileBorders, tile_borders
 from .config import Config, load_config
 from .dem import crop_to_core, pixel_dimensions_m, read_dem_window
 from .depth import (
@@ -37,7 +38,7 @@ from .exposure import (
     save_buildings_gpkg,
     save_class_table,
 )
-from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
+from .flood import connected_flood
 from .impact import save_impact_map
 from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
@@ -67,9 +68,9 @@ __all__ = [
     "save_section_table", "assess_access", "build_network", "save_access_gpkg",
     "save_section_access_table", "save_site_table", "save_impact_map",
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
-    "DEPTH_BAND_LABELS", "GlobalSeedMask", "depth_band_index", "depth_statistics",
-    "save_depth_geotiff", "static_depth",
-    "Tile", "build_global_seed_mask", "compute_thresholds", "connected_flood",
+    "DEPTH_BAND_LABELS", "depth_band_index", "depth_statistics",
+    "save_depth_geotiff", "static_depth", "tile_borders",
+    "Tile", "TileBorders", "compute_thresholds", "connected_flood",
     "create_index_map", "create_tiles", "crop_to_core", "load_config",
     "merge_tiles_to_vrt", "pixel_dimensions_m", "print_summary",
     "process_tiles", "read_dem_window", "run_config", "run_simulation_on_vrt",

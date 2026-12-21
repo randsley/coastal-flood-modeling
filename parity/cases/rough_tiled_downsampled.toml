@@ -17,4 +17,3 @@ tide_zh = 3.8
 [tiles]
 size = 0.013
 overlap = 0.002
-global_seed_downsample = 8

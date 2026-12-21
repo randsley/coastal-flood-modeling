@@ -99,6 +99,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cover their contents.
 
 ### Fixed
+- **Water crossed tile borders where it should not.** A coarse pass over the
+  region, reading every 16th pixel, decided where a tile's border let water in,
+  and could step over a dyke. North of Aveiro 0.35 km² of newly flooded land was
+  counted as existing water, with no depth. `tile_borders` now joins the water of
+  neighbouring tiles at the resolution of the run, so a tiled run always matches
+  a single pass. **Breaking:** the `global_seed_downsample` setting,
+  `GlobalSeedMask` and `build_global_seed_mask` are gone; delete the setting from
+  scenario files.
 - **Building the mosaic could silently leave tiles out.** DGT names the same
   coordinate system differently in different tiles, and GDAL skipped those that
   did not match the first. `coastal-flood build-vrt` now uses them all, and fails

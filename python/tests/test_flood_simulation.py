@@ -17,6 +17,7 @@ import os
 import tempfile
 
 import numpy as np
+import pytest
 import rasterio
 from coastal_flood import (
     CLASS_BASELINE,
@@ -32,6 +33,7 @@ from coastal_flood import (
     summarize_mask,
 )
 from rasterio.transform import from_origin
+from scipy import ndimage
 
 # Scenario used throughout: datum offset 0 keeps thresholds equal to the tide
 # values, so the synthetic elevations can be read directly.
@@ -351,15 +353,12 @@ def test_tiled_total_matches_single_pass():
             datum_offset=DATUM_OFFSET,
             baseline_tide_zh=BASELINE_TIDE,
             save_individual_maps=False,
-            # The synthetic DEM is 120x160 px, so the coarse connectivity pass
-            # runs at full resolution here.
-            global_seed_downsample=1,
         )
 
         assert totals["tiles_failed"] == 0, "every tile must process"
 
         # The pond straddles tile boundaries. Seeding from every tile border
-        # would flood it; the coarse global pass must keep it dry.
+        # would flood it; joining the tiles must keep it dry.
         for mask_core, _, _, _ in results:
             assert mask_core is not None
         assert totals["pixels_baseline"] == single["pixels_baseline"], (
@@ -408,7 +407,6 @@ def test_tiles_reproduce_single_pass_pixel_for_pixel():
                 baseline_tide_zh=BASELINE_TIDE,
                 save_individual_maps=False,
                 downsample=downsample,
-                global_seed_downsample=1,
             )
             assert totals["tiles_failed"] == 0
 
@@ -429,6 +427,45 @@ def test_tiles_reproduce_single_pass_pixel_for_pixel():
             assert np.array_equal(mosaic, single), f"downsample={downsample}"
 
 
+def make_rough_dem(path, seed):
+    """Smooth random ground near the water levels, dykes, and gaps in coverage."""
+    rng = np.random.default_rng(seed)
+    dem = ndimage.gaussian_filter(rng.standard_normal((120, 160)), 4)
+    dem = (dem / dem.std() + 1.5).astype(np.float32)
+    dem[rng.integers(5, 115, 6), :] += 3.0      # dykes one pixel wide
+    dem[:, rng.integers(5, 155, 6)] += 3.0
+    dem[ndimage.gaussian_filter(rng.standard_normal(dem.shape), 5) > 0.08] = -999.0
+    with rasterio.open(path, "w", driver="GTiff", height=120, width=160, count=1,
+                       dtype="float32", crs="EPSG:4326", nodata=-999.0,
+                       transform=from_origin(ORIGIN_LON, ORIGIN_LAT, PIXEL_DEG,
+                                             PIXEL_DEG)) as dst:
+        dst.write(dem, 1)
+
+
+@pytest.mark.parametrize("overlap", [0.0, 0.0005])
+@pytest.mark.parametrize("downsample", [1, 2])
+def test_tiles_match_a_single_pass_on_rough_ground(tmp_path, overlap, downsample):
+    """Winding water, dykes and holes in the coverage, all cut by tile borders."""
+    path = str(tmp_path / "dem.tif")
+    bounds = (ORIGIN_LON, ORIGIN_LAT - 120 * PIXEL_DEG,
+              ORIGIN_LON + 160 * PIXEL_DEG, ORIGIN_LAT)
+    tiles = create_tiles(bounds, 0.003, overlap=overlap)
+    for seed in range(15):
+        make_rough_dem(path, seed)
+        single, transform, _ = run_on_synthetic(path, downsample=downsample)
+        results, _ = process_tiles(
+            path, tiles, SCENARIO_TIDE, 0.0, 0.0, output_dir=str(tmp_path),
+            datum_offset=DATUM_OFFSET, baseline_tide_zh=BASELINE_TIDE,
+            save_individual_maps=False, depth=False, downsample=downsample)
+        mosaic = np.full_like(single, 255)
+        for mask_core, _, meta, _ in results:
+            col = round((meta["transform"].c - transform.c) / transform.a)
+            row = round((meta["transform"].f - transform.f) / transform.e)
+            mosaic[row:row + mask_core.shape[0],
+                   col:col + mask_core.shape[1]] = mask_core
+        assert np.array_equal(mosaic, single), f"seed {seed}"
+
+
 def test_merged_vrt_matches_single_pass():
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "dem.tif")
@@ -441,7 +478,7 @@ def test_merged_vrt_matches_single_pass():
         process_tiles(
             path, tiles, SCENARIO_TIDE, 0.0, 0.0, output_dir=tmp,
             datum_offset=DATUM_OFFSET, baseline_tide_zh=BASELINE_TIDE,
-            save_individual_maps=False, global_seed_downsample=1)
+            save_individual_maps=False)
         vrt = os.path.join(tmp, "merged.vrt")
         merge_tiles_to_vrt(
             [os.path.join(tmp, f"tile_{t.index:03d}.tif") for t in tiles], vrt)

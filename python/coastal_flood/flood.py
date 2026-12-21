@@ -3,8 +3,6 @@
 import numpy as np
 from scipy import ndimage
 
-from .dem import read_dem_window
-
 # Neighbourhoods for connected_to.
 EDGES = ndimage.generate_binary_structure(2, 1)
 EDGES_AND_CORNERS = ndimage.generate_binary_structure(2, 2)
@@ -33,7 +31,7 @@ def connected_to(passable, sources, structure):
     return reached[labels]
 
 
-def exterior_nodata_mask(nodata_mask):
+def exterior_nodata_mask(nodata_mask, border_allowed=None):
     """
     The NoData that lies *outside* the DEM's coverage, as opposed to enclosed
     holes within it.
@@ -45,6 +43,9 @@ def exterior_nodata_mask(nodata_mask):
     Parameters
     ----------
     nodata_mask : numpy.ndarray (bool)
+    border_allowed : numpy.ndarray (bool), optional
+        When given, only NoData at the edge of the array where it is True is
+        outside. A tile's edge can cut through an enclosed hole.
 
     Returns
     -------
@@ -53,11 +54,13 @@ def exterior_nodata_mask(nodata_mask):
     edge = np.zeros_like(nodata_mask)
     edge[0, :] = edge[-1, :] = True
     edge[:, 0] = edge[:, -1] = True
+    if border_allowed is not None:
+        edge &= border_allowed
     return connected_to(nodata_mask, nodata_mask & edge, EDGES)
 
 
 def flood_sources(dem, threshold, nodata_mask=None, border_allowed=None,
-                  seed_from_nodata=True):
+                  seed_from_nodata=True, nodata_border_allowed=None):
     """
     Where water may enter the window.
 
@@ -81,9 +84,10 @@ def flood_sources(dem, threshold, nodata_mask=None, border_allowed=None,
     nodata_mask : numpy.ndarray, optional
     border_allowed : numpy.ndarray, optional
         Restricts the *array edge* sources only; see `connected_flood`. The
-        coverage-boundary sources are physical and are never restricted, since
-        they do not depend on where the window was drawn.
+        coverage-boundary sources are physical and are not restricted by it.
     seed_from_nodata : bool, optional
+    nodata_border_allowed : numpy.ndarray, optional
+        See `exterior_nodata_mask`.
 
     Returns
     -------
@@ -105,7 +109,7 @@ def flood_sources(dem, threshold, nodata_mask=None, border_allowed=None,
 
     # 2. Low ground meeting the outside of the DEM coverage.
     if seed_from_nodata and nodata_mask is not None and nodata_mask.any():
-        exterior = exterior_nodata_mask(nodata_mask)
+        exterior = exterior_nodata_mask(nodata_mask, nodata_border_allowed)
         if exterior.any():
             sources |= below & _dilate_one_pixel(exterior) & ~nodata_mask
 
@@ -113,7 +117,7 @@ def flood_sources(dem, threshold, nodata_mask=None, border_allowed=None,
 
 
 def connected_flood(dem, threshold, nodata_mask=None, border_allowed=None,
-                    seed_from_nodata=True):
+                    seed_from_nodata=True, nodata_border_allowed=None):
     """
     Connected flooding: which pixels below `threshold` are
     hydrologically connected to a water source.
@@ -139,6 +143,9 @@ def connected_flood(dem, threshold, nodata_mask=None, border_allowed=None,
         happen to cut through.
     seed_from_nodata : bool, optional
         Set False to use the edge of the array as the only water source.
+    nodata_border_allowed : numpy.ndarray, optional
+        Like `border_allowed`, for the NoData at the edge of the array that
+        lies outside the DEM's coverage.
 
     Returns
     -------
@@ -148,58 +155,9 @@ def connected_flood(dem, threshold, nodata_mask=None, border_allowed=None,
         raise ValueError("DEM must be 2D and at least 3x3 pixels")
 
     sources = flood_sources(dem, threshold, nodata_mask, border_allowed,
-                            seed_from_nodata)
+                            seed_from_nodata, nodata_border_allowed)
 
     return connected_to(dem < threshold, sources, EDGES_AND_CORNERS)
-
-
-class GlobalSeedMask:
-    """
-    Coarse whole-region connectivity, used to decide where a tile's border may
-    let water in.
-
-    A tile's border is mostly an artefact of tiling, not coastline. Seeding
-    from all of it floods every closed basin the border cuts through — around
-    Aveiro that means salt pans and drainage basins. This runs one cheap
-    connected-flooding pass over the *entire* region at a coarse resolution and
-    uses it to allow seeding only where water really does reach.
-
-    The coarse masks are dilated by one coarse pixel so that a connection
-    narrower than the coarse grid is not lost.
-    """
-
-    def __init__(self, scenario, baseline, transform, bounds, downsample):
-        self.scenario = scenario
-        self.baseline = baseline
-        self.transform = transform
-        self.bounds = bounds
-        self.downsample = downsample
-
-    def border_allowed(self, which, transform, shape):
-        """
-        Boolean array of `shape` whose border ring marks the pixels that may
-        act as a water source. The interior is left False; it is never read.
-        """
-        coarse = self.scenario if which == 'scenario' else self.baseline
-        height, width = shape
-        coarse_h, coarse_w = coarse.shape
-
-        lons = transform.c + (np.arange(width) + 0.5) * transform.a
-        lats = transform.f + (np.arange(height) + 0.5) * transform.e
-
-        cols = np.clip(
-            np.round((lons - self.transform.c) / self.transform.a - 0.5
-                     ).astype(np.int64), 0, coarse_w - 1)
-        rows = np.clip(
-            np.round((lats - self.transform.f) / self.transform.e - 0.5
-                     ).astype(np.int64), 0, coarse_h - 1)
-
-        allowed = np.zeros(shape, dtype=bool)
-        allowed[0, :] = coarse[rows[0], cols]
-        allowed[-1, :] = coarse[rows[-1], cols]
-        allowed[:, 0] = coarse[rows, cols[0]]
-        allowed[:, -1] = coarse[rows, cols[-1]]
-        return allowed
 
 
 def _dilate_one_pixel(mask):
@@ -211,47 +169,3 @@ def _dilate_one_pixel(mask):
     out[:, 1:] |= shifted[:, :-1]
     out[:, :-1] |= shifted[:, 1:]
     return out
-
-
-def build_global_seed_mask(vrt_path, bounds, flood_threshold, baseline_threshold,
-                           downsample=16, verbose=True):
-    """
-    Run the coarse whole-region connectivity pass behind `GlobalSeedMask`.
-
-    Parameters
-    ----------
-    vrt_path : str
-    bounds : tuple
-        The whole region, not a tile.
-    flood_threshold, baseline_threshold : float
-        Thresholds in the DEM datum (NMM).
-    downsample : int, optional
-        Decimation for the coarse pass (default 16). At 50 cm source data that
-        is an 8 m grid, which costs seconds for a 150 km coastline.
-    verbose : bool, optional
-
-    Returns
-    -------
-    GlobalSeedMask
-    """
-    if verbose:
-        print(f"Coarse whole-region connectivity pass (downsample={downsample})...")
-
-    dem, nodata_mask, transform, bounds_read, _ = read_dem_window(
-        vrt_path, bounds, downsample=downsample
-    )
-
-    if verbose:
-        print(f"  Coarse grid: {dem.shape[1]} x {dem.shape[0]} px, "
-              f"{nodata_mask.mean() * 100:.1f}% NoData")
-
-    scenario = _dilate_one_pixel(
-        connected_flood(dem, flood_threshold, nodata_mask))
-    baseline = _dilate_one_pixel(
-        connected_flood(dem, baseline_threshold, nodata_mask))
-
-    if verbose:
-        print(f"  Coarse connected fraction: scenario {scenario.mean() * 100:.1f}%, "
-              f"baseline {baseline.mean() * 100:.1f}%")
-
-    return GlobalSeedMask(scenario, baseline, transform, bounds_read, downsample)

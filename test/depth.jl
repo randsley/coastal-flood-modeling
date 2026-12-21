@@ -74,7 +74,7 @@ const FLOAT32_TOLERANCE_M = 1e-6
                     dem_path, tiles, SCENARIO_TIDE, 0.0, 0.0;
                     output_dir=dir, datum_offset=DATUM_OFFSET,
                     baseline_tide_zh=BASELINE_TIDE, save_individual_maps=false,
-                    downsample=downsample, global_seed_downsample=1)
+                    downsample=downsample)
                 @test totals["tiles_failed"] == 0
 
                 mosaic = fill(-1.0f0, size(single))

@@ -224,7 +224,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                           water_mask_path=None,
                           water_polygon_is_land=False,
                           downsample=1,
-                          global_seed=None,
+                          borders=None,
                           return_depth=False,
                           verbose=True):
     """
@@ -268,11 +268,11 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         True if `water_mask_path` delineates land rather than water.
     downsample : int, optional
         Integer decimation factor applied when reading (default 1 = native).
-    global_seed : GlobalSeedMask, optional
-        Coarse whole-region connectivity restricting where this window's border
-        may let water in. Pass this when `bounds` is a tile of a larger region;
-        without it the tile's artificial edges flood closed basins they cut
-        through. `process_tiles` builds and passes it for you.
+    borders : TileBorders, optional
+        Where this window's border may let water in, from `tile_borders`. Pass
+        this when `bounds` is a tile of a larger region; without it the tile's
+        artificial edges flood closed basins they cut through. `process_tiles`
+        builds and passes it for you.
     return_depth : bool, optional
         Also return the static flood depth over newly inundated land (see
         `static_depth`), and add its statistics to the metadata.
@@ -329,19 +329,16 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
               f"{np.mean(nodata_mask) * 100:.1f}% NoData")
 
     # --- 2. SCENARIO FLOODING ------------------------------------------
-    if global_seed is None:
-        scenario_border = None
-        baseline_border = None
-    else:
-        scenario_border = global_seed.border_allowed(
-            'scenario', transform, dem.shape)
-        baseline_border = global_seed.border_allowed(
-            'baseline', transform, dem.shape)
+    def allowed(which):
+        return None if borders is None else borders.mask(which, dem.shape)
+
+    nodata_border = allowed("nodata")
 
     if verbose:
         print("Calculating hydrological connectivity (scenario)...")
     scenario = connected_flood(dem, flood_threshold, nodata_mask,
-                               scenario_border)
+                               allowed("scenario"),
+                               nodata_border_allowed=nodata_border)
 
     # --- 3. BASELINE WATER ---------------------------------------------
     if water_mask_path:
@@ -356,7 +353,8 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         if verbose:
             print("Calculating hydrological connectivity (baseline)...")
         baseline = connected_flood(dem, baseline_threshold, nodata_mask,
-                                   baseline_border)
+                                   allowed("baseline"),
+                                   nodata_border_allowed=nodata_border)
         baseline_source = "morphological"
 
     # --- 4. CLASSIFY ----------------------------------------------------
@@ -384,8 +382,6 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "baseline_threshold": baseline_threshold,
         "baseline_source": baseline_source,
         "downsample": downsample,
-        "global_seed_downsample": (None if global_seed is None
-                                   else global_seed.downsample),
         "bounds_requested": tuple(bounds),
         "crs": crs,
         "transform": transform,
