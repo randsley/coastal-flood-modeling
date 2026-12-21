@@ -8,6 +8,7 @@ from io import BytesIO
 import numpy as np
 import pyogrio
 import pytest
+import rasterio
 from coastal_flood import (
     assess_access,
     assess_buildings,
@@ -16,7 +17,7 @@ from coastal_flood import (
     save_impact_map,
 )
 from coastal_flood.access import RoadGraph, access_class, read_network, read_sites
-from coastal_flood.impact import depth_images
+from coastal_flood.impact import depth_images, water_images
 from coastal_flood.network import (
     build_network,
     densify,
@@ -28,6 +29,7 @@ from coastal_flood.network import (
 )
 from PIL import Image
 from rasterio.crs import CRS
+from rasterio.transform import from_origin
 from test_depth import write_scenario
 from test_exposure import lonlat, write_buildings, write_depth
 from test_sections import write_sections
@@ -332,3 +334,20 @@ def test_depth_images_keep_the_greatest_depth(region):
     (south, west), (north, east) = image["bounds"]
     assert (north, west) == pytest.approx((bounds[1][0], bounds[0][1]))
     assert east - west == pytest.approx(162 * 0.0001)
+
+
+def test_water_images_leave_new_land_to_the_depth_layer(tmp_path):
+    mask = np.zeros((5, 8), dtype=np.uint8)
+    mask[:, :3] = 2   # sea
+    mask[:, 3] = 1    # newly inundated, in the second block with the sea
+    path = tmp_path / "flood.tif"
+    with rasterio.open(path, "w", driver="GTiff", height=5, width=8, count=1,
+                       dtype="uint8", crs="EPSG:4326",
+                       transform=from_origin(-8.7, 41.0, 0.1, 0.1)) as dst:
+        dst.write(mask, 1)
+    (image,) = water_images(path, max_pixels=10)
+    pixels = np.asarray(Image.open(BytesIO(base64.b64decode(
+        image["png"].split(",")[1]))))
+    assert pixels.shape == (3, 4, 4)  # blocks of 2 x 2
+    assert (pixels[..., 3] > 0).tolist() == [[True, False, False, False]] * 3
+    assert image["bounds"][0] == pytest.approx([40.4, -8.7])

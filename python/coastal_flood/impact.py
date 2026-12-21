@@ -19,42 +19,41 @@ from rasterio.windows import Window
 from .depth import depth_band_index
 from .exposure import parse_wkb_polygons
 from .output import DEPTH_BAND_RGBA
+from .simulation import CLASS_BASELINE, CLASS_NEW
 
 TEMPLATE = Path(__file__).with_name("impact_map.html")
 
-#: Most pixels in the depth layer; a larger raster is reduced by blocks.
+#: Most pixels in the depth and water layers; a larger raster is reduced by blocks.
 MAX_MAP_PIXELS = 40_000_000
 
-#: Side of the images the depth layer is cut into. Dry ones are left out.
+#: Side of the images these layers are cut into. Empty ones are left out.
 IMAGE_SIDE = 1024
 
 
-def depth_images(depth_path, max_pixels=MAX_MAP_PIXELS):
+#: Colour of today's water; the page makes it translucent.
+WATER_RGBA = (41, 121, 201, 255)
+
+
+def _images(path, paint, max_pixels):
     """
-    The depth raster as coloured PNG images: a list of {"bounds", "png"}. Each
-    pixel shows the greatest depth in its block, so narrow flooding stays visible.
+    A raster as PNG images, a list of {"bounds", "png"}, and its bounds.
+    `paint(pixels, k)` turns pixels into colours, one for each k x k block, or
+    returns None where there is nothing to show.
     """
-    colours = np.zeros((len(DEPTH_BAND_RGBA) + 1, 4), dtype=np.uint8)
-    colours[1:, :3] = np.array(DEPTH_BAND_RGBA)[:, :3]
-    colours[1:, 3] = 255
     images = []
-    with rasterio.open(depth_path) as src:
+    with rasterio.open(path) as src:
         k = max(1, math.ceil(math.sqrt(src.height * src.width / max_pixels)))
         side, t = IMAGE_SIDE * k, src.transform
         for top in range(0, src.height, side):
             for left in range(0, src.width, side):
-                height = min(side, src.height - top)
-                width = min(side, src.width - left)
-                depth = src.read(1, window=Window(left, top, width, height))
-                if np.isnan(depth).all():
+                colours = paint(src.read(1, window=Window(
+                    left, top, min(side, src.width - left),
+                    min(side, src.height - top))), k)
+                if colours is None:
                     continue
-                rows, cols = math.ceil(height / k), math.ceil(width / k)
-                blocks = np.zeros((rows * k, cols * k), dtype=np.float32)
-                blocks[:height, :width] = np.nan_to_num(depth, nan=0.0)
-                blocks = blocks.reshape(rows, k, cols, k).max(axis=(1, 3))
-                bands = np.where(blocks > 0, depth_band_index(blocks) + 1, 0)
+                rows, cols = colours.shape[:2]
                 buffer = BytesIO()
-                Image.fromarray(colours[bands]).save(buffer, format="PNG")
+                Image.fromarray(colours).save(buffer, format="PNG")
                 west, north = t.c + left * t.a, t.f + top * t.e
                 images.append({
                     "bounds": [[north + rows * k * t.e, west],
@@ -64,6 +63,48 @@ def depth_images(depth_path, max_pixels=MAX_MAP_PIXELS):
         bounds = [[src.bounds.bottom, src.bounds.left],
                   [src.bounds.top, src.bounds.right]]
     return images, bounds
+
+
+def _block_max(pixels, k):
+    """The greatest value in each k x k block; the last ones may be cut short."""
+    rows, cols = (math.ceil(n / k) for n in pixels.shape)
+    blocks = np.zeros((rows * k, cols * k), dtype=pixels.dtype)
+    blocks[:pixels.shape[0], :pixels.shape[1]] = pixels
+    return blocks.reshape(rows, k, cols, k).max(axis=(1, 3))
+
+
+def depth_images(depth_path, max_pixels=MAX_MAP_PIXELS):
+    """
+    The depth raster as coloured PNG images, and its bounds. Each pixel shows
+    the greatest depth in its block, so narrow flooding stays visible.
+    """
+    colours = np.zeros((len(DEPTH_BAND_RGBA) + 1, 4), dtype=np.uint8)
+    colours[1:, :3] = np.array(DEPTH_BAND_RGBA)[:, :3]
+    colours[1:, 3] = 255
+
+    def paint(depth, k):
+        if np.isnan(depth).all():
+            return None
+        blocks = _block_max(np.nan_to_num(depth, nan=0.0), k)
+        return colours[np.where(blocks > 0, depth_band_index(blocks) + 1, 0)]
+
+    return _images(depth_path, paint, max_pixels)
+
+
+def water_images(mask_path, max_pixels=MAX_MAP_PIXELS):
+    """
+    Today's water in the classified raster, as PNG images. Blocks that also hold
+    newly inundated land are left to the depth layer.
+    """
+    colours = np.array([(0, 0, 0, 0), WATER_RGBA], dtype=np.uint8)
+
+    def paint(mask, k):
+        water = _block_max(mask == CLASS_BASELINE, k)
+        if not water.any():
+            return None
+        return colours[(water & ~_block_max(mask == CLASS_NEW, k)).astype(np.uint8)]
+
+    return _images(mask_path, paint, max_pixels)[0]
 
 
 def _number(value, digits=1):
@@ -86,7 +127,8 @@ def _road_lines(roads):
     return lines
 
 
-def impact_data(records, depth_path, exposure, scenario, sections=None, access=None):
+def impact_data(records, depth_path, exposure, scenario, sections=None, access=None,
+                mask_path=None):
     """The data of the map; see `save_impact_map`."""
     images, bounds = depth_images(depth_path)
     routes = ("distance_dry_m", "distance_emergency_m", "distance_car_m")
@@ -118,6 +160,7 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
                 None if sections is None else _number(sections["residents_affected"])),
         },
         "depth": images, "buildings": buildings,
+        "water": None if mask_path is None else water_images(mask_path),
         "access": None, "roads": None, "sites": None,
     }
     if access:
@@ -140,10 +183,10 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
 
 
 def save_impact_map(records, depth_path, exposure, scenario, path, sections=None,
-                    access=None):
+                    access=None, mask_path=None):
     """
-    Write an interactive map with layers for depth, buildings (coloured by
-    damage or by access), flooded roads and critical sites.
+    Write an interactive map with layers for depth, today's water, buildings
+    (coloured by damage or by access), flooded roads and critical sites.
 
     Parameters
     ----------
@@ -161,8 +204,11 @@ def save_impact_map(records, depth_path, exposure, scenario, path, sections=None
         The summary of `assess_sections`, for the residents.
     access : dict, optional
         The result of `assess_access`.
+    mask_path : str or Path, optional
+        The classified raster of the same run, for today's water.
     """
-    data = impact_data(records, depth_path, exposure, scenario, sections, access)
+    data = impact_data(records, depth_path, exposure, scenario, sections, access,
+                       mask_path)
     # "<" cannot appear raw: a name containing "</script>" would end the data.
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"),
                       allow_nan=False).replace("<", "\\u003c")

@@ -213,7 +213,7 @@ def map_data(path):
     page = Path(path).read_text(encoding="utf-8")
     text = page.split('<script id="data" type="application/json">')[1]
     data = json.loads(text.split("</script>")[0])
-    for image in data["depth"]:
+    for image in data["depth"] + data["water"]:
         png = base64.b64decode(image["png"].split(",")[1])
         image["png"] = np.asarray(Image.open(BytesIO(png)).convert("RGBA"))
     return data
@@ -245,7 +245,7 @@ def map_differences(python_file, julia_file):
     found = first_difference(a, b)
     if found:
         return [found]
-    if not (a["depth"] and a["buildings"] and a["roads"] and a["sites"]):
+    if not (a["depth"] and a["water"] and a["buildings"] and a["roads"] and a["sites"]):
         return ["a layer is empty: the check would pass trivially"]
     return []
 

@@ -7,11 +7,44 @@ const TEMPLATE_PATH = joinpath(@__DIR__, "..", "python", "coastal_flood", "impac
 include_dependency(TEMPLATE_PATH)
 const IMPACT_TEMPLATE = read(TEMPLATE_PATH, String)
 
-"Most pixels in the depth layer; a larger raster is reduced by blocks."
+"Most pixels in the depth and water layers; a larger raster is reduced by blocks."
 const MAX_MAP_PIXELS = 40_000_000
 
-"Side of the images the depth layer is cut into. Dry ones are left out."
+"Side of the images these layers are cut into. Empty ones are left out."
 const IMAGE_SIDE = 1024
+
+
+"Colour of today's water; the page makes it translucent."
+const WATER_COLOUR = RGBA{N0f8}(41 / 255, 121 / 255, 201 / 255, 1)
+
+
+# A raster as PNG images, and its bounds. `paint(pixels, k)` turns pixels into
+# colours, one for each k×k block, or returns `nothing` where there is nothing
+# to show.
+function raster_images(paint, path::AbstractString, max_pixels::Int)
+    ArchGDAL.read(path) do ds
+        gt = ArchGDAL.getgeotransform(ds)
+        width, height = ArchGDAL.width(ds), ArchGDAL.height(ds)
+        band = ArchGDAL.getband(ds, 1)
+        k = max(1, ceil(Int, sqrt(height * width / max_pixels)))
+        side = IMAGE_SIDE * k
+        images = Dict{String,Any}[]
+        for top in 0:side:height - 1, left in 0:side:width - 1
+            colours = paint(ArchGDAL.read(band, left, top, min(side, width - left),
+                                          min(side, height - top)), k)
+            colours === nothing && continue
+            cols, rows = size(colours)
+            buffer = IOBuffer()
+            PNGFiles.save(buffer, permutedims(colours))
+            west, north = gt[1] + left * gt[2], gt[4] + top * gt[6]
+            push!(images, Dict{String,Any}(
+                "bounds" => [[north + rows * k * gt[6], west],
+                             [north, west + cols * k * gt[2]]],
+                "png" => "data:image/png;base64," * base64encode(take!(buffer))))
+        end
+        return images, [[gt[4] + height * gt[6], gt[1]], [gt[4], gt[1] + width * gt[2]]]
+    end
+end
 
 
 # Greatest depth in each k×k block; 0 where the whole block is dry.
@@ -33,30 +66,33 @@ end
 function depth_images(depth_path::AbstractString; max_pixels::Int=MAX_MAP_PIXELS)
     clear = RGBA{N0f8}(0, 0, 0, 0)
     bands = map(c -> RGBA{N0f8}(c[1] / 255, c[2] / 255, c[3] / 255, 1), DEPTH_BAND_RGBA)
-    ArchGDAL.read(depth_path) do ds
-        gt = ArchGDAL.getgeotransform(ds)
-        width, height = ArchGDAL.width(ds), ArchGDAL.height(ds)
-        band = ArchGDAL.getband(ds, 1)
-        k = max(1, ceil(Int, sqrt(height * width / max_pixels)))
-        side = IMAGE_SIDE * k
-        images = Dict{String,Any}[]
-        for top in 0:side:height - 1, left in 0:side:width - 1
-            depth = ArchGDAL.read(band, left, top, min(side, width - left),
-                                  min(side, height - top))
-            all(isnan, depth) && continue
-            blocks = block_maxima(depth, k)
-            cols, rows = size(blocks)
-            image = [d > 0 ? bands[depth_band(d)] : clear for d in permutedims(blocks)]
-            buffer = IOBuffer()
-            PNGFiles.save(buffer, image)
-            west, north = gt[1] + left * gt[2], gt[4] + top * gt[6]
-            push!(images, Dict{String,Any}(
-                "bounds" => [[north + rows * k * gt[6], west],
-                             [north, west + cols * k * gt[2]]],
-                "png" => "data:image/png;base64," * base64encode(take!(buffer))))
-        end
-        return images, [[gt[4] + height * gt[6], gt[1]], [gt[4], gt[1] + width * gt[2]]]
+    return raster_images(depth_path, max_pixels) do depth, k
+        all(isnan, depth) && return nothing
+        return [d > 0 ? bands[depth_band(d)] : clear for d in block_maxima(depth, k)]
     end
+end
+
+
+# Which k×k blocks hold today's water and no newly inundated land.
+function water_blocks(mask::AbstractMatrix{UInt8}, k::Int)
+    water, new = falses(cld.(size(mask), k)), falses(cld.(size(mask), k))
+    for j in axes(mask, 2), i in axes(mask, 1)
+        bi, bj = (i - 1) ÷ k + 1, (j - 1) ÷ k + 1
+        mask[i, j] == CLASS_BASELINE && (water[bi, bj] = true)
+        mask[i, j] == CLASS_NEW && (new[bi, bj] = true)
+    end
+    return water .& .!new
+end
+
+
+# Today's water in the classified raster, as PNG images. Blocks that also hold
+# newly inundated land are left to the depth layer.
+function water_images(mask_path::AbstractString; max_pixels::Int=MAX_MAP_PIXELS)
+    images, _ = raster_images(mask_path, max_pixels) do mask, k
+        any(==(CLASS_BASELINE), mask) || return nothing
+        return [w ? WATER_COLOUR : RGBA{N0f8}(0, 0, 0, 0) for w in water_blocks(mask, k)]
+    end
+    return images
 end
 
 
@@ -123,7 +159,8 @@ end
 
 
 # The data of the map; see `save_impact_map`.
-function impact_data(records, depth_path, exposure, scenario; sections=nothing, access=nothing)
+function impact_data(records, depth_path, exposure, scenario;
+                     sections=nothing, access=nothing, mask_path=nothing)
     images, bounds = depth_images(depth_path)
     routes = ("distance_dry_m", "distance_emergency_m", "distance_car_m")
     classes = ("access_emergency", "access_car")
@@ -156,6 +193,7 @@ function impact_data(records, depth_path, exposure, scenario; sections=nothing, 
             "residents_affected" => sections === nothing ? nothing :
                                     rounded(sections["residents_affected"])),
         "depth" => images, "buildings" => buildings,
+        "water" => mask_path === nothing ? nothing : water_images(mask_path),
         "access" => nothing, "roads" => nothing, "sites" => nothing)
     if access !== nothing
         summary = access["summary"]
@@ -179,22 +217,24 @@ end
 
 """
     save_impact_map(records, depth_path, exposure, scenario, path;
-                    sections=nothing, access=nothing)
+                    sections=nothing, access=nothing, mask_path=nothing)
 
-Write an interactive map with layers for depth, buildings (coloured by damage or
-by access), flooded roads and critical sites.
+Write an interactive map with layers for depth, today's water, buildings
+(coloured by damage or by access), flooded roads and critical sites.
 
 `records` and `exposure` come from [`assess_buildings`](@ref), `depth_path` is
 the depth raster in EPSG:4326, and `scenario` is a `Dict` with `"tide_zh"`,
 `"surge"` and `"slr"` in metres. `sections` is the summary of
 [`assess_sections`](@ref), for the residents, and `access` the result of
-[`assess_access`](@ref) for the same records. The page loads Leaflet and the
+[`assess_access`](@ref) for the same records. `mask_path` is the classified
+raster of the same run, for today's water. The page loads Leaflet and the
 basemap from the web.
 """
 function save_impact_map(records, depth_path::AbstractString, exposure::Dict,
                          scenario::AbstractDict, path::AbstractString;
-                         sections=nothing, access=nothing)
-    data = impact_data(records, depth_path, exposure, scenario; sections, access)
+                         sections=nothing, access=nothing, mask_path=nothing)
+    data = impact_data(records, depth_path, exposure, scenario;
+                       sections, access, mask_path)
     before, after = split(IMPACT_TEMPLATE, "@@DATA@@")
     open(path, "w") do io
         print(io, before)

@@ -46,7 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Impact map.** `impact_map.html` shows depth, damage, access, flooded roads
   and critical sites as layers of one map, for tiled runs too. New function:
-  `save_impact_map`.
+  `save_impact_map`. It also draws the water
+  already there at today's highest tide, given the classified raster as
+  `mask_path`.
 - **Access and isolation.** An `[access]` table finds the buildings, residents
   and critical sites that emergency vehicles and cars can no longer reach, or
   only by a long detour, and writes `access.gpkg`, `sites.csv` and
