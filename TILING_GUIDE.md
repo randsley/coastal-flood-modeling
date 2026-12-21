@@ -15,15 +15,15 @@ Use tiling when your region meets any of these criteria:
 
 ## Northern Portugal Example
 
-**Caminha to Aveiro**: ~150 km coastline, ~132 km north-south
+**Caminha to Aveiro**: ~150 km coastline, ~175 km north-south with the Minho estuary
 
 ```julia
 # Single region (NOT RECOMMENDED - too large!)
-large_bounds = (-8.90, 40.45, -8.42, 41.87)  # Will cause memory issues
+large_bounds = (-8.90, 40.45, -8.42, 42.03)  # Will cause memory issues
 
 # Tiled approach (RECOMMENDED)
 tiles = create_tiles(large_bounds, 0.15, overlap=0.005)
-# Results in 40 tiles of manageable size
+# Results in 44 tiles of manageable size
 ```
 
 ## Tile Size Recommendations
@@ -81,7 +81,7 @@ For 50cm DEM data with coastal flooding, **0.005°** (500m) is optimal:
 using CoastalFlood
 
 # Define large region
-bounds = (-8.90, 40.45, -8.42, 41.87)  # Caminha to Aveiro
+bounds = (-8.90, 40.45, -8.42, 42.03)  # Caminha to Aveiro
 
 # Create tiles
 tiles = create_tiles(bounds, 0.15, overlap=0.005)
@@ -215,8 +215,8 @@ Use the `totals` returned by `process_tiles`:
 
 ```julia
 # Full workflow
-bounds = (-8.90, 40.45, -8.42, 41.87)  # 150 km coastline
-tiles = create_tiles(bounds, 0.15, overlap=0.005)  # 40 tiles
+bounds = (-8.90, 40.45, -8.42, 42.03)  # 150 km coastline
+tiles = create_tiles(bounds, 0.15, overlap=0.005)  # 44 tiles
 
 results, totals = process_tiles(
     "portugal_coast_wgs84.vrt",

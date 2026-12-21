@@ -206,6 +206,16 @@ make_graph(lines...; oneway=zeros(Int, length(lines))) = CoastalFlood.RoadGraph(
             @test east - west ≈ 162 * PIXEL_DEG
         end
 
+        @testset "maps of more than 2^31 pixels" begin
+            vrt = joinpath(dir, "large.vrt")
+            write(vrt, """<VRTDataset rasterXSize="50000" rasterYSize="50000">
+                <GeoTransform>-9, 0.0001, 0, 42, 0, -0.0001</GeoTransform>
+                <VRTRasterBand dataType="Byte" band="1"/></VRTDataset>""")
+            blocks = Int[]
+            CoastalFlood.raster_images((_, k) -> (push!(blocks, k); nothing), vrt, 40_000_000)
+            @test unique(blocks) == [8]
+        end
+
         @testset "water images leave new land to the depth layer" begin
             mask = zeros(UInt8, 8, 5)
             mask[1:3, :] .= CLASS_BASELINE
