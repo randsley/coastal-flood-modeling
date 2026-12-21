@@ -102,6 +102,9 @@ BUILDING_VALUES = {
     },
 }
 
+#: Residential building=* values where nobody lives.
+NOT_DWELLINGS = {"garage", "garages"}
+
 #: Rows of depth raster read at a time.
 STRIP_ROWS = 1024
 
@@ -365,7 +368,7 @@ def read_buildings(path, bounds=None, layer=None):
     return ids, wkbs, tags, meta["crs"]
 
 
-def assess_buildings(depth_path, buildings_path, layer=None):
+def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False):
     """
     Depth and damage for every building on the depth raster.
 
@@ -376,12 +379,17 @@ def assess_buildings(depth_path, buildings_path, layer=None):
     buildings_path : str or Path
         Building polygons in the raster's CRS; see `read_buildings`.
     layer : str, optional
+    include_dry : bool, optional
+        Return a record for every building on the raster, with zero depth and
+        damage for the dry ones. The summary is the same either way.
 
     Returns
     -------
     records : list of dict
         One per affected building (at least one flooded pixel), with the keys
-        of FIELDS plus "wkb", in the order the buildings were read.
+        of FIELDS plus "wkb", "anchor" (its mean exterior vertex, in the
+        raster's CRS) and "dwelling" (residential, and not a garage), in the
+        order the buildings were read.
     summary : dict
         buildings_considered (with at least one pixel on the raster),
         buildings_affected, and per class in CLASSES the affected count,
@@ -427,7 +435,7 @@ def assess_buildings(depth_path, buildings_path, layer=None):
                 depths = np.array([strip[r - top, c - left] for r, c in pixels],
                                   dtype=np.float32)
                 wet = ~np.isnan(depths)
-                if not wet.any():
+                if not wet.any() and not include_dry:
                     continue
                 results[i] = _building_record(
                     ids[i], tags[i], fp, depths, wet, transform, geographic)
@@ -447,7 +455,7 @@ def _building_record(ident, tags, footprint, depths, wet, transform, geographic)
         pixel_area = pixel_dimensions_m(transform, lat)[2]
     else:
         pixel_area = abs(transform.a * transform.e)
-    footprint_m2 = footprint.area_px * pixel_area
+    footprint_m2 = float(footprint.area_px * pixel_area)
 
     wet_depths = depths[wet].astype(np.float64).tolist()
     total = 0.0
@@ -468,14 +476,19 @@ def _building_record(ident, tags, footprint, depths, wet, transform, geographic)
         "pixels": len(depths),
         "flooded_pixels": len(wet_depths),
         "flooded_share": len(wet_depths) / len(depths),
-        "depth_max_m": max(wet_depths),
-        "depth_mean_m": total / len(wet_depths),
+        "depth_max_m": max(wet_depths, default=0.0),
+        "depth_mean_m": total / len(wet_depths) if wet_depths else 0.0,
         "damage_fraction": fraction,
         "damage_eur": max_damage_eur_m2(damage_class) * footprint_m2 * fraction,
+        "anchor": (transform.c + footprint.anchor[0] * transform.a,
+                   transform.f + footprint.anchor[1] * transform.e),
+        "dwelling": (damage_class == "residential"
+                     and tags.get("building") not in NOT_DWELLINGS),
     }
 
 
 def _summarize(records, considered):
+    records = [r for r in records if r["flooded_pixels"] > 0]
     by_class = {name: {"buildings": 0, "footprint_m2": 0.0, "damage_eur": 0.0}
                 for name in CLASSES}
     for r in records:

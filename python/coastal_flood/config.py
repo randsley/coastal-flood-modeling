@@ -11,7 +11,7 @@ KEYS = {
     "scenario": {"tide_zh", "surge", "slr", "datum_offset"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
     "tiles": {"size", "overlap", "global_seed_downsample"},
-    "exposure": {"buildings", "layer"},
+    "exposure": {"buildings", "layer", "census", "census_layer"},
 }
 
 
@@ -39,6 +39,8 @@ class Config:
     global_seed_downsample: int | None = 16
     buildings: Path | None = None
     buildings_layer: str | None = None
+    census: Path | None = None
+    census_layer: str | None = None
 
 
 def load_config(path):
@@ -104,4 +106,6 @@ def load_config(path):
         buildings=(path.parent / required("exposure", "buildings")
                    if exposure else None),
         buildings_layer=exposure.get("layer"),
+        census=(path.parent / exposure["census"] if "census" in exposure else None),
+        census_layer=exposure.get("census_layer"),
     )

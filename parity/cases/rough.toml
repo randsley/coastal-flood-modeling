@@ -17,3 +17,4 @@ tide_zh = 3.8
 
 [exposure]
 buildings = "../dems/rough_buildings.geojson"
+census = "../dems/rough_sections.geojson"

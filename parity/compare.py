@@ -18,7 +18,8 @@ buildings, geometries, classes and pixel counts, and the same layer metadata;
 figures may differ by BUILDING_RTOL, relative, which allows for the order in
 which sums are taken. Each case must have at least MIN_BUILDINGS affected
 buildings in every class. The class tables (buildings_by_class.csv) must agree
-to the cent and the square centimetre, as written.
+to 0.01 as written, and so must the census tables (sections.csv), which must
+place some residents in affected dwellings.
 """
 
 import csv
@@ -134,6 +135,15 @@ def table_differences(python_file, julia_file):
     return found
 
 
+def section_differences(python_file, julia_file):
+    found = table_differences(python_file, julia_file)
+    with open(python_file, newline="", encoding="utf-8") as f:
+        if not any(float(row["residents_affected_est"]) > 0
+                   for row in csv.DictReader(f)):
+            found.append("no affected residents: the check would pass trivially")
+    return found
+
+
 def main(python_dir, julia_dir):
     python_dir, julia_dir = Path(python_dir), Path(julia_dir)
     files = {d: {p.relative_to(d) for p in d.rglob("*.tif")}
@@ -155,7 +165,8 @@ def main(python_dir, julia_dir):
         print(f"{'FAIL' if found else 'ok  '} {name} {'; '.join(found)}".rstrip())
 
     for pattern, compare in (("buildings.gpkg", building_differences),
-                             ("buildings_by_class.csv", table_differences)):
+                             ("buildings_by_class.csv", table_differences),
+                             ("sections.csv", section_differences)):
         names = {d: {p.relative_to(d) for p in d.rglob(pattern)}
                  for d in (python_dir, julia_dir)}
         for name in sorted(names[python_dir] ^ names[julia_dir]):

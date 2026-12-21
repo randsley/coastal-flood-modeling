@@ -12,7 +12,8 @@ A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
 `merged_depth.vrt`. The depth files are left out when the file sets
 `depth = false`. With an `[exposure]` table, `buildings.gpkg` and
 `buildings_by_class.csv` follow, and the returned `Dict` gains an `"exposure"`
-summary.
+summary; if the table names a census layer, `sections.csv` too, and a
+`"sections"` summary.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -73,12 +74,21 @@ end
 function run_exposure(config::Config, depth_path, dir, result::Dict)
     config.buildings === nothing && return
     records, summary = assess_buildings(depth_path, config.buildings;
-                                        layer=config.buildings_layer)
+                                        layer=config.buildings_layer,
+                                        include_dry=config.census !== nothing)
+    affected = [r for r in records if r["flooded_pixels"] > 0]
     wkt = ArchGDAL.read(ArchGDAL.getproj, depth_path)
-    save_buildings_gpkg(records, wkt, joinpath(dir, "buildings.gpkg"))
+    save_buildings_gpkg(affected, wkt, joinpath(dir, "buildings.gpkg"))
     save_class_table(summary, joinpath(dir, "buildings_by_class.csv"))
     print_exposure_summary(summary)
     result["exposure"] = summary
+    if config.census !== nothing
+        sections, totals = assess_sections(records, depth_path, config.census;
+                                           layer=config.census_layer)
+        save_section_table(sections, joinpath(dir, "sections.csv"))
+        print_section_summary(totals)
+        result["sections"] = totals
+    end
     return
 end
 
