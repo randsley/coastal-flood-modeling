@@ -443,6 +443,17 @@ With an `[access]` table:
 - `sites.csv`: each critical site's status, depth and access.
 - `sections_access.csv` (with a census): per section, the buildings and estimated residents cut off, those aged 65 or more, those cut off in dry homes, and those left with a long detour.
 
+### Impact map
+
+`impact_map.html`, written with an `[exposure]` table unless `html_maps = false`, puts everything on one map for the whole region, tiled or not:
+
+- flood depth in the four hazard bands. Rasters over 40 million pixels are reduced by blocks that show their greatest depth, so flooding looks up to a block wider than it is; use `depth.tif` for measurements;
+- buildings, coloured by damage, by access for emergency vehicles or by access for cars;
+- flooded roads, by which vehicles they are closed to;
+- critical sites, with a list of those flooded or cut off.
+
+Click a building, road or site for its figures. The page needs a connection for Leaflet and the basemap; the data are inside the file.
+
 ### VRT Mosaics
 - **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles
 - **Efficient**: No data duplication, instant access

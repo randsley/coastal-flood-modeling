@@ -1,13 +1,22 @@
 """Road network, routes and critical sites, on the synthetic DEM."""
 
+import base64
 import csv
 import json
+from io import BytesIO
 
 import numpy as np
 import pyogrio
 import pytest
-from coastal_flood import assess_access, assess_buildings, assess_sections, run_config
+from coastal_flood import (
+    assess_access,
+    assess_buildings,
+    assess_sections,
+    run_config,
+    save_impact_map,
+)
 from coastal_flood.access import RoadGraph, access_class, read_network, read_sites
+from coastal_flood.impact import depth_images
 from coastal_flood.network import (
     build_network,
     densify,
@@ -17,6 +26,7 @@ from coastal_flood.network import (
     road_direction,
     site_category,
 )
+from PIL import Image
 from rasterio.crs import CRS
 from test_depth import write_scenario
 from test_exposure import lonlat, write_buildings, write_depth
@@ -213,6 +223,7 @@ def test_run_config_writes_the_access_outputs(tmp_path):
     info = pyogrio.read_info(out / "access.gpkg", layer="buildings")
     assert info["layer_metadata"]["EMERGENCY_DEPTH_LIMIT_M"] == "0.60"
     assert pyogrio.read_info(out / "access.gpkg", layer="roads")["features"] > 0
+    assert (out / "impact_map.html").is_file()
     with open(out / "sites.csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     assert rows[0]["name"] == 'Quartel, "novo"'
@@ -285,3 +296,39 @@ def test_network_from_an_osm_file(tmp_path):
     # The point inside the school's outline, and the second "Fora", are repeats.
     assert [(s["site_id"], s["category"]) for s in read_sites(output)] == [
         ("n11", "ambulance_station"), ("n9", "school"), ("w5", "school")]
+
+
+def test_impact_map_holds_every_layer(region, tmp_path):
+    region["sites_path"] = write_sites(tmp_path / "odd.csv", [
+        *SITES, ("</script><b>", "school", 100, 12)])
+    access = assess_access(**region, emergency_depth=0.6)
+    exposure = {"buildings_affected": 5, "damage_eur": 1.0, "price_year": 2025}
+    save_impact_map(region["records"], region["depth_path"], exposure,
+                    {"tide_zh": 3.8, "surge": 0, "slr": 1}, tmp_path / "map.html",
+                    access=access)
+    page = (tmp_path / "map.html").read_text(encoding="utf-8")
+    text = page.split('type="application/json">')[1].split("</script>")[0]
+    data = json.loads(text)  # the site's name does not end the data early
+    assert data["sites"][-1]["name"] == "</script><b>"
+    assert data["sites"][1]["distance_car_m"] is None
+    assert data["totals"]["residents_affected"] is None
+    ids = {b["id"] for b in data["buildings"]}
+    assert "sea" in ids and "upland" not in ids  # a detour by car; unaffected
+    # The steps across the strip make one line, 20 columns long or a little more.
+    assert len(data["roads"]) == 1 and data["roads"][0]["depth_m"] == 0.5
+    lons = [p[1] for p in data["roads"][0]["line"]]
+    assert 19.9 < (max(lons) - min(lons)) / 0.0001 < 30.1
+
+
+def test_depth_images_keep_the_greatest_depth(region):
+    images, bounds = depth_images(region["depth_path"], max_pixels=2134)
+    (image,) = images
+    pixels = np.asarray(Image.open(BytesIO(base64.b64decode(
+        image["png"].split(",")[1]))))
+    assert pixels.shape == (40, 54, 4)  # blocks of 3 x 3; 160 columns need 54
+    # The strip, columns 40 to 59, touches blocks 13 to 19.
+    assert np.flatnonzero(pixels[0, :, 3]).tolist() == list(range(13, 20))
+    assert pixels[0, 15].tolist() == [253, 141, 60, 255]  # 0.3 to 1 m
+    (south, west), (north, east) = image["bounds"]
+    assert (north, west) == pytest.approx((bounds[1][0], bounds[0][1]))
+    assert east - west == pytest.approx(162 * 0.0001)

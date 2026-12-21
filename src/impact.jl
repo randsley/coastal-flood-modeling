@@ -1,0 +1,206 @@
+# One map of the whole impact: depth, damage, access, roads and critical sites.
+#
+# The same data as python/coastal_flood/impact.py, in the same page: the
+# template impact_map.html of the Python package, which holds the data as JSON.
+
+const TEMPLATE_PATH = joinpath(@__DIR__, "..", "python", "coastal_flood", "impact_map.html")
+include_dependency(TEMPLATE_PATH)
+const IMPACT_TEMPLATE = read(TEMPLATE_PATH, String)
+
+"Most pixels in the depth layer; a larger raster is reduced by blocks."
+const MAX_MAP_PIXELS = 40_000_000
+
+"Side of the images the depth layer is cut into. Dry ones are left out."
+const IMAGE_SIDE = 1024
+
+
+# Greatest depth in each k×k block; 0 where the whole block is dry.
+function block_maxima(depth::AbstractMatrix{Float32}, k::Int)
+    blocks = zeros(Float32, cld.(size(depth), k))
+    for j in axes(depth, 2), i in axes(depth, 1)
+        d = depth[i, j]
+        if !isnan(d)
+            bi, bj = (i - 1) ÷ k + 1, (j - 1) ÷ k + 1
+            blocks[bi, bj] = max(blocks[bi, bj], d)
+        end
+    end
+    return blocks
+end
+
+
+# The depth raster as coloured PNG images, and its bounds. Each pixel shows the
+# greatest depth in its block, so narrow flooding stays visible.
+function depth_images(depth_path::AbstractString; max_pixels::Int=MAX_MAP_PIXELS)
+    clear = RGBA{N0f8}(0, 0, 0, 0)
+    bands = map(c -> RGBA{N0f8}(c[1] / 255, c[2] / 255, c[3] / 255, 1), DEPTH_BAND_RGBA)
+    ArchGDAL.read(depth_path) do ds
+        gt = ArchGDAL.getgeotransform(ds)
+        width, height = ArchGDAL.width(ds), ArchGDAL.height(ds)
+        band = ArchGDAL.getband(ds, 1)
+        k = max(1, ceil(Int, sqrt(height * width / max_pixels)))
+        side = IMAGE_SIDE * k
+        images = Dict{String,Any}[]
+        for top in 0:side:height - 1, left in 0:side:width - 1
+            depth = ArchGDAL.read(band, left, top, min(side, width - left),
+                                  min(side, height - top))
+            all(isnan, depth) && continue
+            blocks = block_maxima(depth, k)
+            cols, rows = size(blocks)
+            image = [d > 0 ? bands[depth_band(d)] : clear for d in permutedims(blocks)]
+            buffer = IOBuffer()
+            PNGFiles.save(buffer, image)
+            west, north = gt[1] + left * gt[2], gt[4] + top * gt[6]
+            push!(images, Dict{String,Any}(
+                "bounds" => [[north + rows * k * gt[6], west],
+                             [north, west + cols * k * gt[2]]],
+                "png" => "data:image/png;base64," * base64encode(take!(buffer))))
+        end
+        return images, [[gt[4] + height * gt[6], gt[1]], [gt[4], gt[1] + width * gt[2]]]
+    end
+end
+
+
+# The few kinds of value in the map's data, as JSON. "<" cannot appear raw: a
+# name containing "</script>" would end the data.
+write_json(io::IO, ::Nothing) = print(io, "null")
+write_json(io::IO, v::Union{Bool,Integer}) = print(io, v)
+write_json(io::IO, v::AbstractFloat) =
+    isfinite(v) ? print(io, v) : throw(ArgumentError("$v cannot be written as JSON"))
+function write_json(io::IO, v::AbstractString)
+    print(io, '"')
+    for c in v
+        if c in ('"', '\\')
+            print(io, '\\', c)
+        elseif c == '<' || c < ' '
+            print(io, "\\u", string(UInt32(c); base=16, pad=4))
+        else
+            print(io, c)
+        end
+    end
+    print(io, '"')
+end
+function write_json(io::IO, v::Union{AbstractVector,Tuple})
+    print(io, '[')
+    for (i, item) in enumerate(v)
+        i > 1 && print(io, ',')
+        write_json(io, item)
+    end
+    print(io, ']')
+end
+function write_json(io::IO, v::AbstractDict)
+    print(io, '{')
+    for (i, key) in enumerate(sort!(collect(keys(v))))
+        i > 1 && print(io, ',')
+        write_json(io, key)
+        print(io, ':')
+        write_json(io, v[key])
+    end
+    print(io, '}')
+end
+
+
+rounded(v::Real, digits::Int=1) = isfinite(v) ? round(Float64(v); digits) : nothing
+latlon((x, y)) = [round(y; digits=6), round(x; digits=6)]
+
+
+# Join consecutive steps closed to the same vehicles into one line.
+function road_lines(roads)
+    lines = Dict{String,Any}[]
+    for step in roads
+        from, to = latlon.(step["line"])
+        depth = rounded(step["depth_m"], 2)
+        if !isempty(lines) && lines[end]["closed_to"] == step["closed_to"] &&
+           lines[end]["line"][end] == from
+            push!(lines[end]["line"], to)
+            lines[end]["depth_m"] = max(lines[end]["depth_m"], depth)
+        else
+            push!(lines, Dict{String,Any}("closed_to" => step["closed_to"],
+                                          "line" => [from, to], "depth_m" => depth))
+        end
+    end
+    return lines
+end
+
+
+# The data of the map; see `save_impact_map`.
+function impact_data(records, depth_path, exposure, scenario; sections=nothing, access=nothing)
+    images, bounds = depth_images(depth_path)
+    routes = ("distance_dry_m", "distance_emergency_m", "distance_car_m")
+    classes = ("access_emergency", "access_car")
+
+    buildings = Dict{String,Any}[]
+    for (i, r) in enumerate(records)
+        found = access === nothing ? nothing : access["buildings"][i]
+        r["flooded_pixels"] > 0 || (found !== nothing &&
+            any(found[c] in ("detour", "cut_off") for c in classes)) || continue
+        row = Dict{String,Any}(
+            "id" => r["building_id"], "class" => r["class"],
+            "rings" => [[[latlon((ring[k, 1], ring[k, 2])) for k in 1:size(ring, 1) - 1]
+                         for ring in rings] for rings in parse_wkb_polygons(r["wkb"])],
+            "depth_m" => rounded(r["depth_max_m"], 2),
+            "damage_eur" => rounded(r["damage_eur"], 0))
+        if found !== nothing
+            foreach(c -> row[c] = found[c], classes)
+            foreach(d -> row[d] = rounded(found[d]), routes)
+        end
+        push!(buildings, row)
+    end
+
+    data = Dict{String,Any}(
+        "bounds" => bounds,
+        "scenario" => Dict(k => Float64(scenario[k]) for k in ("tide_zh", "surge", "slr")),
+        "totals" => Dict{String,Any}(
+            "buildings_affected" => exposure["buildings_affected"],
+            "damage_eur" => rounded(exposure["damage_eur"], 0),
+            "price_year" => exposure["price_year"],
+            "residents_affected" => sections === nothing ? nothing :
+                                    rounded(sections["residents_affected"])),
+        "depth" => images, "buildings" => buildings,
+        "access" => nothing, "roads" => nothing, "sites" => nothing)
+    if access !== nothing
+        summary = access["summary"]
+        data["access"] = Dict{String,Any}(
+            "depth_limits_m" => summary["depth_limits_m"], "detour_m" => summary["detour_m"],
+            (name => rounded(summary[name]) for name in (
+                "residents_cut_off_emergency", "residents_cut_off_dry_emergency",
+                "residents_cut_off_car", "road_km_closed_emergency",
+                "road_km_closed_car"))...)
+        data["roads"] = road_lines(access["roads"])
+        data["sites"] = [Dict{String,Any}(
+            "name" => s["name"], "category" => s["category"], "status" => s["status"],
+            "lon" => rounded(s["lon"], 6), "lat" => rounded(s["lat"], 6),
+            "depth_m" => rounded(s["depth_m"], 2),
+            (c => s[c] for c in classes)..., (d => rounded(s[d]) for d in routes)...)
+                         for s in access["sites"]]
+    end
+    return data
+end
+
+
+"""
+    save_impact_map(records, depth_path, exposure, scenario, path;
+                    sections=nothing, access=nothing)
+
+Write an interactive map with layers for depth, buildings (coloured by damage or
+by access), flooded roads and critical sites.
+
+`records` and `exposure` come from [`assess_buildings`](@ref), `depth_path` is
+the depth raster in EPSG:4326, and `scenario` is a `Dict` with `"tide_zh"`,
+`"surge"` and `"slr"` in metres. `sections` is the summary of
+[`assess_sections`](@ref), for the residents, and `access` the result of
+[`assess_access`](@ref) for the same records. The page loads Leaflet and the
+basemap from the web.
+"""
+function save_impact_map(records, depth_path::AbstractString, exposure::Dict,
+                         scenario::AbstractDict, path::AbstractString;
+                         sections=nothing, access=nothing)
+    data = impact_data(records, depth_path, exposure, scenario; sections, access)
+    before, after = split(IMPACT_TEMPLATE, "@@DATA@@")
+    open(path, "w") do io
+        print(io, before)
+        write_json(io, data)
+        print(io, after)
+    end
+    println("✓ Impact map saved to: $path")
+    return path
+end

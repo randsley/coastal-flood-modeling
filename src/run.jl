@@ -15,6 +15,7 @@ A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
 summary; if the table names a census layer, `sections.csv` too, and a
 `"sections"` summary. An `[access]` table adds `access.gpkg`, `sites.csv` and,
 with a census, `sections_access.csv`, and an `"access"` summary.
+Unless the file sets `html_maps = false`, `impact_map.html` shows all of it.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -86,7 +87,7 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
     save_class_table(summary, joinpath(dir, "buildings_by_class.csv"))
     print_exposure_summary(summary)
     result["exposure"] = summary
-    sections = nothing
+    sections = totals = access = nothing
     if config.census !== nothing
         sections, totals = assess_sections(records, depth_path, config.census;
                                            layer=config.census_layer)
@@ -106,6 +107,10 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
         print_access_summary(access["summary"])
         result["access"] = access["summary"]
     end
+    config.html_maps && save_impact_map(
+        records, depth_path, summary,
+        Dict("tide_zh" => config.tide_zh, "surge" => config.surge, "slr" => config.slr),
+        joinpath(dir, "impact_map.html"); sections=totals, access)
     return
 end
 
