@@ -10,6 +10,7 @@ from .exposure import (
     save_class_table,
 )
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .sections import assess_sections, print_section_summary, save_section_table
 from .simulation import run_simulation_on_vrt
 from .tiling import create_index_map, create_tiles, merge_tiles_to_vrt, process_tiles
 
@@ -23,7 +24,8 @@ def run_config(path, output=None):
     plus tile_index.html and the mosaics merged.vrt and merged_depth.vrt. The
     depth files are left out when the file sets depth = false. With an
     [exposure] table, buildings.gpkg and buildings_by_class.csv follow, and the
-    returned dict gains an "exposure" summary.
+    returned dict gains an "exposure" summary; if the table names a census
+    layer, sections.csv too, and a "sections" summary.
 
     Parameters
     ----------
@@ -98,10 +100,18 @@ def _exposure(config, depth_path, output, result):
     import rasterio
 
     records, summary = assess_buildings(depth_path, config.buildings,
-                                        config.buildings_layer)
+                                        config.buildings_layer,
+                                        include_dry=config.census is not None)
+    affected = [r for r in records if r["flooded_pixels"] > 0]
     with rasterio.open(depth_path) as src:
         crs = src.crs.to_wkt()
-    save_buildings_gpkg(records, crs, output / "buildings.gpkg")
+    save_buildings_gpkg(affected, crs, output / "buildings.gpkg")
     save_class_table(summary, output / "buildings_by_class.csv")
     print_exposure_summary(summary)
     result["exposure"] = summary
+    if config.census is not None:
+        sections, totals = assess_sections(records, depth_path, config.census,
+                                           config.census_layer)
+        save_section_table(sections, output / "sections.csv")
+        print_section_summary(totals)
+        result["sections"] = totals

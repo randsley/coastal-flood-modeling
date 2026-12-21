@@ -404,3 +404,5 @@ end
 include("depth.jl")
 
 include("exposure.jl")
+
+include("sections.jl")

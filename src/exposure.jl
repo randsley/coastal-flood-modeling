@@ -72,6 +72,9 @@ const BUILDING_VALUES = (
         "proposed", "no"]),
 )
 
+"Residential `building=*` values where nobody lives."
+const NOT_DWELLINGS = ("garage", "garages")
+
 "Rows of depth raster read at a time."
 const STRIP_ROWS = 1024
 
@@ -337,18 +340,22 @@ end
 
 
 """
-    assess_buildings(depth_path, buildings_path; layer=nothing)
+    assess_buildings(depth_path, buildings_path; layer=nothing, include_dry=false)
 
 Depth and damage for every building on the depth raster (in metres, NaN where
 dry: `depth.tif` or `merged_depth.vrt`). The buildings must be in the raster's
 CRS; see [`read_buildings`](@ref).
 
 Returns `(records, summary)`: one `Dict` per affected building (at least one
-flooded pixel), with the keys of `BUILDING_FIELDS` plus `"wkb"`, in the order
-the buildings were read; and a summary with the same keys as in Python.
+flooded pixel), with the keys of `BUILDING_FIELDS` plus `"wkb"`, `"anchor"` (its
+mean exterior vertex, in the raster's CRS) and `"dwelling"` (residential, and
+not a garage), in the order the buildings were read; and a summary with the
+same keys as in Python. With `include_dry=true` every building on the raster
+gets a record, with zero depth and damage for the dry ones; the summary is the
+same either way.
 """
 function assess_buildings(depth_path::AbstractString, buildings_path::AbstractString;
-                          layer=nothing)
+                          layer=nothing, include_dry::Bool=false)
     results = Dict{Int,Dict{String,Any}}()
     considered = 0
     wkbs = Vector{UInt8}[]
@@ -391,7 +398,7 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
                 isempty(pixels) && continue
                 considered += 1
                 depths = Float32[strip[c - left + 1, r - top + 1] for (r, c) in pixels]
-                all(isnan, depths) && continue
+                all(isnan, depths) && !include_dry && continue
                 results[i] = building_record(ids[i], tags[i], fp, depths, gt, geographic)
             end
         end
@@ -438,15 +445,19 @@ function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
         "pixels" => length(depths),
         "flooded_pixels" => length(wet),
         "flooded_share" => length(wet) / length(depths),
-        "depth_max_m" => maximum(wet),
-        "depth_mean_m" => total / length(wet),
+        "depth_max_m" => maximum(wet; init=0.0),
+        "depth_mean_m" => isempty(wet) ? 0.0 : total / length(wet),
         "damage_fraction" => fraction,
         "damage_eur" => max_damage_eur_m2(class) * footprint_m2 * fraction,
+        "anchor" => (gt[1] + fp.anchor[1] * gt[2], gt[4] + fp.anchor[2] * gt[6]),
+        "dwelling" => class == "residential" &&
+                      !(something(tags["building"], "") in NOT_DWELLINGS),
     )
 end
 
 
 function summarize_exposure(records, considered)
+    records = [r for r in records if r["flooded_pixels"] > 0]
     by_class = Dict(name => Dict{String,Any}("buildings" => 0, "footprint_m2" => 0.0,
                                              "damage_eur" => 0.0) for name in CLASSES)
     for r in records

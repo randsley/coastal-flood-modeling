@@ -112,6 +112,40 @@ def buildings():
     return {"type": "FeatureCollection", "features": features}
 
 
+def sections():
+    """
+    Census sections over the rough DEM: a grid of 9 x 7 cells with displaced
+    corners, reaching past the raster, with random counts. One cell in ten is
+    left out, so some buildings are in no section.
+    """
+    rng = np.random.default_rng(20261222)
+    cols = np.linspace(-10, 410, 10)[None, :] + rng.uniform(-15, 15, (8, 10))
+    rows = np.linspace(-10, 310, 8)[:, None] + rng.uniform(-15, 15, (8, 10))
+
+    def corner(i, j):
+        return [round(-8.70 + cols[i, j] * PIXEL_DEG, 9),
+                round(41.00 - rows[i, j] * PIXEL_DEG, 9)]
+
+    features = []
+    for i in range(7):
+        for j in range(9):
+            residents = int(rng.integers(0, 300))
+            if rng.random() < 0.1:
+                continue
+            ring = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1),
+                    corner(i + 1, j), corner(i, j)]
+            features.append({
+                "type": "Feature",
+                "properties": {
+                    "BGRI2021": f"0107{i:03d}{j:04d}",
+                    "N_EDIFICIOS_CLASSICOS": float(rng.integers(0, 30)),
+                    "N_INDIVIDUOS": float(residents),
+                    "N_INDIVIDUOS_65_OU_MAIS": float(rng.integers(0, residents + 1)),
+                },
+                "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    return {"type": "FeatureCollection", "features": features}
+
+
 def write(path, dem):
     with rasterio.open(
         path, 'w', driver='GTiff', height=dem.shape[0], width=dem.shape[1],
@@ -128,3 +162,5 @@ if __name__ == "__main__":
     write(out / "rough.tif", rough())
     (out / "rough_buildings.geojson").write_text(json.dumps(buildings()),
                                                  encoding="utf-8")
+    (out / "rough_sections.geojson").write_text(json.dumps(sections()),
+                                                encoding="utf-8")

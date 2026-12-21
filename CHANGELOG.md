@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Residents by census section.** `census` in the `[exposure]` table names an
+  INE BGRI 2021 layer. Runs then write `sections.csv`: per census subsection the
+  affected buildings, the estimated residents and residents aged 65 or more in
+  affected dwellings, the damage, and the mapped buildings against the census
+  count, since OpenStreetMap is incomplete. New functions: `assess_sections`,
+  `save_section_table`; `assess_buildings` gains `include_dry`.
 - **Buildings and damage.** An `[exposure]` table in a scenario file names a
   building layer (normally an OpenStreetMap extract). Each building gets the
   depth pixels whose centres fall inside it, a class from its OSM tags, its

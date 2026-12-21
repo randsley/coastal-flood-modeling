@@ -7,7 +7,7 @@ const CONFIG_KEYS = Dict(
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
     "tiles" => ["size", "overlap", "global_seed_downsample"],
-    "exposure" => ["buildings", "layer"],
+    "exposure" => ["buildings", "layer", "census", "census_layer"],
 )
 
 
@@ -37,6 +37,8 @@ struct Config
     global_seed_downsample::Union{Nothing,Int}
     buildings::Union{Nothing,String}
     buildings_layer::Union{Nothing,String}
+    census::Union{Nothing,String}
+    census_layer::Union{Nothing,String}
 end
 
 
@@ -103,5 +105,7 @@ function load_config(path::AbstractString)
         seed == 0 ? nothing : seed,
         isempty(exposure) ? nothing : joinpath(folder, required("exposure", "buildings")),
         get(exposure, "layer", nothing),
+        haskey(exposure, "census") ? joinpath(folder, exposure["census"]) : nothing,
+        get(exposure, "census_layer", nothing),
     )
 end

@@ -21,3 +21,4 @@ global_seed_downsample = 4
 
 [exposure]
 buildings = "../dems/rough_buildings.geojson"
+census = "../dems/rough_sections.geojson"
