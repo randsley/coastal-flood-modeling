@@ -136,6 +136,17 @@ function write_json(io::IO, v::AbstractDict)
 end
 
 
+# Write a page: the template, with the data in it as JSON.
+function write_page(template::AbstractString, data, path::AbstractString)
+    before, after = split(template, "@@DATA@@")
+    open(path, "w") do io
+        print(io, before)
+        write_json(io, data)
+        print(io, after)
+    end
+end
+
+
 rounded(v::Real, digits::Int=1) = isfinite(v) ? round(Float64(v); digits) : nothing
 latlon((x, y)) = [round(y; digits=6), round(x; digits=6)]
 
@@ -236,12 +247,7 @@ function save_impact_map(records, depth_path::AbstractString, exposure::Dict,
                          sections=nothing, access=nothing, mask_path=nothing)
     data = impact_data(records, depth_path, exposure, scenario;
                        sections, access, mask_path)
-    before, after = split(IMPACT_TEMPLATE, "@@DATA@@")
-    open(path, "w") do io
-        print(io, before)
-        write_json(io, data)
-        print(io, after)
-    end
+    write_page(IMPACT_TEMPLATE, data, path)
     println("✓ Impact map saved to: $path")
     return path
 end

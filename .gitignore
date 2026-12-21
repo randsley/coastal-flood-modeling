@@ -16,6 +16,7 @@ tiles_output/
 parity-out/
 *.html
 !python/coastal_flood/impact_map.html
+!python/coastal_flood/report.html
 *.png
 *.log
 

@@ -42,6 +42,7 @@ from .flood import connected_flood
 from .impact import save_impact_map
 from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .report import save_report
 from .run import run_config
 from .sections import assess_sections, save_section_table
 from .simulation import (
@@ -66,7 +67,7 @@ __all__ = [
     "building_class", "damage_fraction", "max_damage_eur_m2", "read_buildings",
     "save_buildings_gpkg", "save_class_table", "assess_sections",
     "save_section_table", "assess_access", "build_network", "save_access_gpkg",
-    "save_section_access_table", "save_site_table", "save_impact_map",
+    "save_section_access_table", "save_site_table", "save_impact_map", "save_report",
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
     "DEPTH_BAND_LABELS", "depth_band_index", "depth_statistics",
     "save_depth_geotiff", "static_depth", "tile_borders",

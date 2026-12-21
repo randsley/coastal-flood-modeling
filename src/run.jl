@@ -15,7 +15,8 @@ A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
 summary; if the table names a census layer, `sections.csv` too, and a
 `"sections"` summary. An `[access]` table adds `access.gpkg`, `sites.csv` and,
 with a census, `sections_access.csv`, and an `"access"` summary.
-Unless the file sets `html_maps = false`, `impact_map.html` shows all of it.
+Unless the file sets `html_maps = false`, `impact_map.html` shows all of it, and
+`report.html` sums it up on a page in Portuguese and one in English.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -108,10 +109,17 @@ function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
         print_access_summary(access["summary"])
         result["access"] = access["summary"]
     end
-    config.html_maps && save_impact_map(
-        records, depth_path, summary,
-        Dict("tide_zh" => config.tide_zh, "surge" => config.surge, "slr" => config.slr),
-        joinpath(dir, "impact_map.html"); sections=totals, access, mask_path)
+    if config.html_maps
+        save_impact_map(records, depth_path, summary,
+                        Dict("tide_zh" => config.tide_zh, "surge" => config.surge,
+                             "slr" => config.slr),
+                        joinpath(dir, "impact_map.html"); sections=totals, access, mask_path)
+        levels = compute_thresholds(
+            config.tide_zh, config.surge, config.slr; config.datum_offset,
+            config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
+        save_report(result, levels, records, depth_path, joinpath(dir, "report.html");
+                    mask_path, sections, access)
+    end
     return
 end
 

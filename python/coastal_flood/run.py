@@ -18,8 +18,9 @@ from .exposure import (
 )
 from .impact import save_impact_map
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .report import save_report
 from .sections import assess_sections, print_section_summary, save_section_table
-from .simulation import run_simulation_on_vrt
+from .simulation import compute_thresholds, run_simulation_on_vrt
 from .tiling import create_index_map, create_tiles, merge_tiles_to_vrt, process_tiles
 
 
@@ -36,7 +37,8 @@ def run_config(path, output=None):
     layer, sections.csv too, and a "sections" summary. An [access] table adds
     access.gpkg, sites.csv and, with a census, sections_access.csv, and an
     "access" summary. Unless the file sets html_maps = false, impact_map.html
-    shows all of it.
+    shows all of it, and report.html sums it up on a page in Portuguese and one
+    in English.
 
     Parameters
     ----------
@@ -148,3 +150,8 @@ def _exposure(config, depth_path, mask_path, output, result):
                          "slr": config.slr},
                         output / "impact_map.html", sections=totals, access=access,
                         mask_path=mask_path)
+        levels = compute_thresholds(
+            config.tide_zh, config.surge, config.slr, config.datum_offset,
+            config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
+        save_report(result, levels, records, depth_path, output / "report.html",
+                    mask_path=mask_path, sections=sections, access=access)

@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Scenario report.** `report.html` sums a run up on one A4 page in Portuguese
+  and one in English: area, depth, damage, residents, critical sites and a table
+  of municipalities, with the limits of the figures. New function: `save_report`.
 - **Impact map.** `impact_map.html` shows depth, damage, access, flooded roads
   and critical sites as layers of one map, for tiled runs too. New function:
   `save_impact_map`. It also draws the water
