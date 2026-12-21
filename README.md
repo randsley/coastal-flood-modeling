@@ -88,7 +88,7 @@ A single region writes `flood.tif` and `flood.html`. For a region longer than ab
 
 `--output DIR` overrides the output directory named in the file, for example to keep the two languages' results apart.
 
-The Caminha→Aveiro scenario runs at `downsample=4` (~2 m), because the 50 cm VRT over this region is 3.2 × 10¹⁰ pixels.
+The Caminha→Aveiro scenario runs at `downsample=4` (~2 m), because the 50 cm VRT over this region is 3.5 × 10¹⁰ pixels.
 
 ## Installation
 
@@ -109,7 +109,7 @@ A GeoPackage or shapefile water-mask polygon additionally needs `geopandas` or `
      --bbox "-8.70 40.95 -8.60 41.03" --username YOUR_EMAIL \
      -c MDT-50cm --output-dir DEM
    ```
-   It asks for the password, and skips files it already has, so an interrupted download can be resumed. The bounding box is the scenario's `bounds`. In December 2026 the Espinho scenario needed 53 tiles (0.8 GB). Caminha→Aveiro used 2,630 tiles (42.8 GB) from four boxes, since the wider limits only matter around the Ria de Aveiro: `"-8.90 40.55 -8.60 41.87"`, `"-8.61 40.62 -8.50 40.80"`, `"-8.82 40.45 -8.64 40.56"` and `"-8.61 40.50 -8.42 40.63"`.
+   It asks for the password, and skips files it already has, so an interrupted download can be resumed. The bounding box is the scenario's `bounds`. In December 2026 the Espinho scenario needed 53 tiles (0.8 GB). Caminha→Aveiro used 2,906 tiles (48.0 GB) from five boxes, since the wider limits only matter around the Ria de Aveiro and the Minho: `"-8.90 40.55 -8.60 41.87"`, `"-8.61 40.62 -8.50 40.80"`, `"-8.82 40.45 -8.64 40.56"`, `"-8.61 40.50 -8.42 40.63"` and `"-8.90 41.86 -8.60 42.05"`.
 
    DGT revises tiles, and the tool keeps the old file next to the new one. Delete superseded versions (`_v01`, `_v02`, ...) before building the mosaic, and note the download date with your results.
 
@@ -205,7 +205,7 @@ GeoJSON works out of the box in both languages. GeoPackage and shapefile work in
 using CoastalFlood
 
 # Define large region
-bounds = (-8.90, 40.45, -8.42, 41.87)  # Caminha to Aveiro
+bounds = (-8.90, 40.45, -8.42, 42.03)  # Caminha to Aveiro
 
 # Each tile carries a padded `bounds` (computed on) and a `core` (counted on)
 tiles = create_tiles(bounds, 0.15, overlap=0.005)
@@ -396,7 +396,7 @@ A tiled run thus reproduces a single-pass run pixel for pixel; this is asserted 
 
 ### Resolution
 
-`downsample=n` reads every n-th pixel through GDAL's nearest-neighbour decimation, exactly the same call in both languages. The full Caminha→Aveiro region is 3.2 × 10¹⁰ pixels at 50 cm, which does not fit in memory, so it is run at `downsample=4` (~2 m). Single regions such as Espinho run at native 50 cm. Resolution affects the figures: finer grids resolve narrow channels and small low-lying parcels, so the net area is not resolution-independent — always quote the resolution with the number.
+`downsample=n` reads every n-th pixel through GDAL's nearest-neighbour decimation, exactly the same call in both languages. The full Caminha→Aveiro region is 3.5 × 10¹⁰ pixels at 50 cm, which does not fit in memory, so it is run at `downsample=4` (~2 m). Single regions such as Espinho run at native 50 cm. Resolution affects the figures: finer grids resolve narrow channels and small low-lying parcels, so the net area is not resolution-independent — always quote the resolution with the number.
 
 ### Area Calculation
 
@@ -493,12 +493,12 @@ latitude-dependent longitude scale.
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
 |---|---|---|---|---|
-| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.39 m × 0.51 m (native 50 cm) | **1.297 km²** | 2.811 km² | 4.108 km² |
-| Espinho, same box | 1.55 m × 2.05 m (`downsample=4`) | **1.297 km²** | 2.812 km² | 4.110 km² |
-| Caminha→Aveiro `(-8.90, 40.45, -8.42, 41.87)`, 40 tiles | 1.55 m × 2.05 m (`downsample=4`) | **87.350 km²** | 225.463 km² | 312.813 km² |
+| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.38 m × 0.51 m (native 50 cm) | **1.297 km²** | 2.811 km² | 4.108 km² |
+| Espinho, same box | 1.54 m × 2.04 m (`downsample=4`) | **1.297 km²** | 2.812 km² | 4.109 km² |
+| Caminha→Aveiro `(-8.90, 40.45, -8.42, 42.03)`, 44 tiles | 1.53 m × 2.04 m (`downsample=4`) | **93.315 km²** | 245.403 km² | 338.718 km² |
 
 All rows use the DGT tiles available in December 2026, in one mosaic of the
-2,630 Caminha→Aveiro tiles. `build-vrt` sets the mosaic's WGS84 pixel size from
+2,906 Caminha→Aveiro tiles. `build-vrt` sets the mosaic's WGS84 pixel size from
 the tiles it is given, so a mosaic of the 53 Espinho tiles alone is slightly
 coarser (0.41 m × 0.54 m) and gives 1.296 km², as in the map above. Earlier
 figures came from downloads with fewer tiles, so they cannot be compared with
@@ -506,14 +506,14 @@ these. Baseline water and gross also depend on how much
 open sea the tiles cover, so compare them only between runs on the same tiles.
 
 Python and Julia agree throughout. For Espinho they produce **pixel-identical**
-output: the same 378,254,275-pixel raster, the same transform and CRS, and the
-same class counts (6,553,049 newly inundated pixels), and bit-identical depth
+output: the same 381,317,712-pixel raster, the same transform and CRS, and the
+same class counts (6,606,489 newly inundated pixels), and bit-identical depth
 rasters. The regional run is pixel-identical too, flood classes and depths, on
-every one of its 40 tiles.
+every one of its 44 tiles.
 
 Espinho is quoted at both resolutions as a sensitivity check: at this scenario
-the ~2 m grid reproduces the 50 cm net figure to within 748 m² (1,297,281 m²
-against 1,296,533 m², 0.06%), which is why the regional run uses it.
+the ~2 m grid reproduces the 50 cm net figure to within 183 m² (1,296,804 m²
+against 1,296,621 m², 0.01%), which is why the regional run uses it.
 
 **Depth over newly inundated land** (static, an upper bound; see
 [Flood depth](#flood-depth)):
@@ -521,8 +521,8 @@ against 1,296,533 m², 0.06%), which is why the regional run uses it.
 | Region | Resolution | 0–0.3 m | 0.3–1 m | 1–2 m | > 2 m | Mean | Max |
 |---|---|---|---|---|---|---|---|
 | Espinho | native 50 cm | 0.144 km² | 0.630 km² | 0.492 km² | 0.031 km² | 0.93 m | 3.75 m |
-| Espinho | `downsample=4` | 0.144 km² | 0.630 km² | 0.492 km² | 0.031 km² | 0.93 m | 3.50 m |
-| Caminha→Aveiro | `downsample=4` | 10.147 km² | 29.779 km² | 41.036 km² | 6.388 km² | 1.11 m | 13.52 m |
+| Espinho | `downsample=4` | 0.144 km² | 0.630 km² | 0.492 km² | 0.031 km² | 0.93 m | 3.25 m |
+| Caminha→Aveiro | `downsample=4` | 10.718 km² | 31.442 km² | 44.965 km² | 6.190 km² | 1.11 m | 13.55 m |
 
 The band areas barely change with resolution; the maximum does. The Caminha→Aveiro
 maximum is not flooding of land: every depth over 5 m lies in about 1 ha of
@@ -537,16 +537,23 @@ rebuilt with other tiles. Two basins near Cacia (40.70° N), 1.7 km² together,
 came out as existing water on an earlier grid and as newly inundated land on this
 one. At 50 cm they are not connected to today's water, so this run has them
 right, but differences of 1–2% between runs on different mosaics are to be
-expected. Until December 2026 the box ended at 8.60° W and 40.55° N, which cut
-the flood near Estarreja, Cacia and Vagos; it gave 68.963 km².
+expected. Earlier boxes cut the flood short: one that ended at 8.60° W and
+40.55° N, near Estarreja, Cacia and Vagos, gave 68.963 km², and one that ended at
+41.87° N, across the Coura estuary at Caminha, gave 87.350 km².
+
+**The Minho.** The survey covers a strip of the Spanish bank, so 3.3 km² of the
+newly inundated land is in Spain and 90.0 km² in Portugal. The strip is narrow,
+and the flood goes on beyond it. The box ends at 42.03° N, below Valença, because
+the river surface upstream was surveyed above today's tide level: the model would
+count that stretch of river as new land.
 
 **Tiled total, corrected for overlap.** Tiles are padded by 500 m on each
 interior side, so neighbours share a strip twice that wide. Summing the padded
-tiles gives 98.469 km² net and 342.872 km² gross — an over-count of 12.7% and
+tiles gives 104.707 km² net and 371.291 km² gross — an over-count of 12.2% and
 9.6% respectively. The figures in the table are computed from tiles cropped to
 their non-overlapping cores, so every pixel is counted exactly once.
 
-Twenty of the forty tiles report 0.000 km², not in error: they lie outside the DGT
+Twenty-one of the 44 tiles report 0.000 km², not in error: they lie outside the DGT
 coverage strip (open Atlantic or inland) or hold only ground the sea does not
 reach. See
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).
@@ -557,7 +564,8 @@ reach. See
 > overlapping tiles. They counted the Atlantic and the Ria de Aveiro as flooded
 > and double-counted the tile overlaps, so they are not land at risk and should
 > not be cited. The land-at-risk figure for Caminha→Aveiro under the same
-> scenario is **87.350 km²** with the December 2026 tiles, over a larger box.
+> scenario is **93.315 km²** with the December 2026 tiles, over a larger box;
+> 90.0 km² of it is in Portugal.
 
 The net figure can depend on resolution, since a finer grid resolves narrow
 channels and small low-lying parcels that a coarser one misses. At Espinho the
@@ -631,7 +639,7 @@ The flooded extent has straight, stair-stepped edges offshore and the occasional
 
 The DGT tiles are 1 km squares and the mosaic covers only a coastal strip, so the data simply stops offshore on the tile grid; individual tiles can also be missing from a download. Outside coverage the VRT returns NoData, which is mapped to 9999 m and therefore never floods — correct behaviour, with an artificial-looking straight edge where the flooded sea meets the uncovered sea.
 
-Run `uv run coastal-flood coverage --config scenarios/caminha_aveiro.toml --mosaic portugal_coast_mosaic.vrt` to print the tile footprint and a breakdown of what the flood perimeter borders on. With the December 2026 tiles, over the Caminha→Aveiro region it reports 2,630 DGT tiles present out of the 6,201 that would fill the bounding rectangle (42.4%), six missing tiles enclosed by coverage (a gap between two of the download boxes that the flood does not reach), and a gross flood perimeter of which **9.6% abuts NoData** and 90.4% abuts dry land. The NoData share is nearly all the straight offshore edge; the rest is real shoreline.
+Run `uv run coastal-flood coverage --config scenarios/caminha_aveiro.toml --mosaic portugal_coast_mosaic.vrt` to print the tile footprint and a breakdown of what the flood perimeter borders on. With the December 2026 tiles, over the Caminha→Aveiro region it reports 2,906 DGT tiles present out of the 6,981 that would fill the bounding rectangle (41.6%), six missing tiles enclosed by coverage (a gap between two of the download boxes that the flood does not reach), and a gross flood perimeter of which **9.1% abuts NoData** and 90.9% abuts dry land. The NoData share is nearly all the straight offshore edge, with some along the Minho, where the survey ends a little way into Spain; the rest is real shoreline.
 
 The fix, if the edges matter for your map, is to download the missing DGT tiles or to clip the output to a coastline polygon.
 

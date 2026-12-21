@@ -24,7 +24,8 @@ const WATER_COLOUR = RGBA{N0f8}(41 / 255, 121 / 255, 201 / 255, 1)
 function raster_images(paint, path::AbstractString, max_pixels::Int)
     ArchGDAL.read(path) do ds
         gt = ArchGDAL.getgeotransform(ds)
-        width, height = ArchGDAL.width(ds), ArchGDAL.height(ds)
+        # GDAL gives 32-bit sizes, whose product overflows for a long coast.
+        width, height = Int(ArchGDAL.width(ds)), Int(ArchGDAL.height(ds))
         band = ArchGDAL.getband(ds, 1)
         k = max(1, ceil(Int, sqrt(height * width / max_pixels)))
         side = IMAGE_SIDE * k
