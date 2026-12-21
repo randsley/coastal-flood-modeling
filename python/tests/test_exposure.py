@@ -215,7 +215,9 @@ def test_run_config_writes_the_building_outputs(tmp_path):
     with rasterio.open(out / "depth.tif") as src:
         assert rasterio.crs.CRS.from_user_input(info["crs"]) == src.crs
 
-    lines = (out / "buildings_by_class.csv").read_text(encoding="utf-8").splitlines()
+    table = (out / "buildings_by_class.csv").read_bytes()
+    assert b"\r" not in table  # the same line endings as Julia
+    lines = table.decode("utf-8").splitlines()
     assert lines[0] == ("class,buildings_affected,flooded_footprint_m2,"
                         "damage_eur_2025")
     assert lines[-1].startswith("all,5,")

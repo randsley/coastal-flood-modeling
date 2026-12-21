@@ -530,9 +530,12 @@ def exposure_tags():
 
 
 def save_class_table(summary, path):
-    """Write the per-class totals as CSV, with a final "all" row."""
+    """
+    Write the per-class totals as CSV, with a final "all" row. Lines end in
+    "\\n", as in the Julia implementation, so the two files are identical.
+    """
     with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["class", "buildings_affected", "flooded_footprint_m2",
                          f"damage_eur_{PRICE_YEAR}"])
         for name in CLASSES:
