@@ -55,7 +55,7 @@ polygons in the raster's CRS.
 Returns `(sections, summary)`: one `Dict` per section that touches the raster,
 in order of its code, and their totals, with the same keys as in Python.
 `"whole"` is false for a section cut by the raster's edge, some of whose
-buildings may be missing. The affected residents are estimates.
+buildings may be missing, and `"members"` are the indices of its buildings. The affected residents are estimates.
 """
 function assess_sections(records, depth_path::AbstractString,
                          census_path::AbstractString; layer=nothing)
@@ -83,6 +83,7 @@ function assess_sections(records, depth_path::AbstractString,
         whole = west >= bounds[1] && south >= bounds[2] &&
                 east <= bounds[3] && north <= bounds[4]
         push!(sections, section_record(codes[i], whole, counts[i], records[members]))
+        sections[end]["members"] = members
     end
     outside = length(records) - sum(length, located; init=0)
     return sections, summarize_sections(sections, outside)

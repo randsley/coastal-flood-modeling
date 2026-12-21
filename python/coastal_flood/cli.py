@@ -5,6 +5,7 @@ import sys
 
 from .config import load_config
 from .coverage import report_flood_perimeter, report_tile_footprint
+from .network import build_network
 from .run import run_config
 from .simulation import compute_thresholds
 from .vrt import build_vrt
@@ -24,6 +25,13 @@ def main(argv=None):
     vrt.add_argument("folder", help="folder of .tif tiles")
     vrt.add_argument("--output", default=".", help="where to write the VRTs")
 
+    network = commands.add_parser(
+        "build-network", help="extract roads and critical sites from an OSM file")
+    network.add_argument("osm", help=".osm.pbf extract")
+    network.add_argument("--bounds", required=True, nargs=4, type=float,
+                         metavar=("MIN_LON", "MIN_LAT", "MAX_LON", "MAX_LAT"))
+    network.add_argument("--output", required=True, help="GeoPackage to write")
+
     coverage = commands.add_parser(
         "coverage", help="report where the DEM coverage limits the flood extent")
     coverage.add_argument("--config", required=True, help="TOML scenario file")
@@ -34,6 +42,9 @@ def main(argv=None):
     try:
         if args.command == "run":
             run_config(args.config, args.output)
+        elif args.command == "build-network":
+            roads, sites = build_network(args.osm, args.output, args.bounds)
+            print(f"{args.output}: {roads} roads, {sites} critical sites")
         elif args.command == "build-vrt":
             build_vrt(args.folder, args.output)
         else:

@@ -2,6 +2,13 @@
 
 from pathlib import Path
 
+from .access import (
+    assess_access,
+    print_access_summary,
+    save_access_gpkg,
+    save_section_access_table,
+    save_site_table,
+)
 from .config import load_config
 from .exposure import (
     assess_buildings,
@@ -25,7 +32,9 @@ def run_config(path, output=None):
     depth files are left out when the file sets depth = false. With an
     [exposure] table, buildings.gpkg and buildings_by_class.csv follow, and the
     returned dict gains an "exposure" summary; if the table names a census
-    layer, sections.csv too, and a "sections" summary.
+    layer, sections.csv too, and a "sections" summary. An [access] table adds
+    access.gpkg, sites.csv and, with a census, sections_access.csv, and an
+    "access" summary.
 
     Parameters
     ----------
@@ -101,7 +110,8 @@ def _exposure(config, depth_path, output, result):
 
     records, summary = assess_buildings(depth_path, config.buildings,
                                         config.buildings_layer,
-                                        include_dry=config.census is not None,
+                                        include_dry=(config.census is not None
+                                                     or config.network is not None),
                                         landuse_path=config.landuse,
                                         landuse_layer=config.landuse_layer)
     affected = [r for r in records if r["flooded_pixels"] > 0]
@@ -111,9 +121,22 @@ def _exposure(config, depth_path, output, result):
     save_class_table(summary, output / "buildings_by_class.csv")
     print_exposure_summary(summary)
     result["exposure"] = summary
+    sections = None
     if config.census is not None:
         sections, totals = assess_sections(records, depth_path, config.census,
                                            config.census_layer)
         save_section_table(sections, output / "sections.csv")
         print_section_summary(totals)
         result["sections"] = totals
+    if config.network is not None:
+        access = assess_access(
+            records, depth_path, config.network, config.sites, sections,
+            emergency_depth=config.emergency_depth, car_depth=config.car_depth,
+            detour_m=config.detour)
+        save_access_gpkg(access, records, crs, output / "access.gpkg")
+        save_site_table(access["sites"], output / "sites.csv")
+        if sections is not None:
+            save_section_access_table(access["sections"],
+                                      output / "sections_access.csv")
+        print_access_summary(access["summary"])
+        result["access"] = access["summary"]

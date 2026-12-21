@@ -22,3 +22,8 @@ global_seed_downsample = 4
 [exposure]
 buildings = "../dems/rough_buildings.geojson"
 census = "../dems/rough_sections.geojson"
+
+[access]
+network = "../dems/rough_roads.geojson"
+sites = "../dems/rough_sites.csv"
+detour = 300.0

@@ -19,7 +19,9 @@ figures may differ by BUILDING_RTOL, relative, which allows for the order in
 which sums are taken. Each case must have at least MIN_BUILDINGS affected
 buildings in every class. The class tables (buildings_by_class.csv) must agree
 to 0.01 as written, and so must the census tables (sections.csv), which must
-place some residents in affected dwellings.
+place some residents in affected dwellings. The access outputs (access.gpkg,
+sites.csv, sections_access.csv) must have the same access classes and statuses,
+and distances within the same tolerances.
 """
 
 import csv
@@ -144,6 +146,63 @@ def section_differences(python_file, julia_file):
     return found
 
 
+def access_table_differences(python_file, julia_file):
+    """Text as written; numbers to 0.01. Every value of the class must occur."""
+    def read(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+
+    def same(x, y):
+        try:
+            return x == y or abs(float(x) - float(y)) <= 0.0100001
+        except ValueError:
+            return False
+
+    a, b = read(python_file), read(julia_file)
+    if not a or len(a) != len(b) or a[0].keys() != b[0].keys():
+        return ["layout differs"]
+    found = [f"{ra} != {rb}" for ra, rb in zip(a, b)
+             if not all(same(ra[k], rb[k]) for k in ra)]
+    column, expected = (
+        ("status", {"operational", "cut_off", "flooded"}) if "status" in a[0]
+        else ("access", {"reachable", "partly_cut_off"}))
+    missing = expected - {row[column] for row in a}
+    if missing:
+        found.append(f"no {column} {sorted(missing)}: too little to test")
+    return found
+
+
+def access_layer_differences(python_file, julia_file):
+    found = []
+    for layer in ("buildings", "roads"):
+        (ma, _, ga, da), (mb, _, gb, db) = (
+            pyogrio.raw.read(str(p), layer=layer) for p in (python_file, julia_file))
+        ia, ib = (pyogrio.read_info(str(p), layer=layer)
+                  for p in (python_file, julia_file))
+        for name in ("crs", "layer_metadata"):
+            if ia[name] != ib[name]:
+                found.append(f"{layer} {name}: {ia[name]} != {ib[name]}")
+        if list(ma["fields"]) != list(mb["fields"]) or len(ga) != len(gb):
+            found.append(f"{layer}: layout differs")
+            continue
+        if any(bytes(x) != bytes(y) for x, y in zip(ga, gb)):
+            found.append(f"{layer}: geometry differs")
+        for name, va, vb in zip(ma["fields"], da, db):
+            if va.dtype.kind == "f":
+                same = np.allclose(va, vb, rtol=BUILDING_RTOL, atol=0, equal_nan=True)
+            else:
+                same = list(va) == list(vb)
+            if not same:
+                found.append(f"{layer}: {name} differs")
+        if layer == "buildings":
+            seen = set(da[list(ma["fields"]).index("access_car")])
+            if not {"cut_off", "detour"} <= seen:
+                found.append(f"only access {sorted(seen)}: too little to test")
+        elif len(ga) == 0:
+            found.append("no flooded roads: the check would pass trivially")
+    return found
+
+
 def main(python_dir, julia_dir):
     python_dir, julia_dir = Path(python_dir), Path(julia_dir)
     files = {d: {p.relative_to(d) for p in d.rglob("*.tif")}
@@ -166,7 +225,10 @@ def main(python_dir, julia_dir):
 
     for pattern, compare in (("buildings.gpkg", building_differences),
                              ("buildings_by_class.csv", table_differences),
-                             ("sections.csv", section_differences)):
+                             ("sections.csv", section_differences),
+                             ("sections_access.csv", access_table_differences),
+                             ("sites.csv", access_table_differences),
+                             ("access.gpkg", access_layer_differences)):
         names = {d: {p.relative_to(d) for p in d.rglob(pattern)}
                  for d in (python_dir, julia_dir)}
         for name in sorted(names[python_dir] ^ names[julia_dir]):

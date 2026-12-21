@@ -357,6 +357,34 @@ done
 - **Unmapped buildings are not counted.** OpenStreetMap is incomplete. The run prints how many buildings it has against the census count, over the sections wholly inside the raster, and how many residents live in sections without a mapped dwelling; `sections.csv` has both counts per section. OSM may draw a terrace as one building, or count sheds the census leaves out, so the ratio is a guide.
 - **Edges.** `whole` is 0 for a section the raster's edge cuts, some of whose buildings may be missing.
 
+### Access, isolation and critical sites
+
+An `[access]` table, which needs an `[exposure]` table, works out who can no longer be reached by road:
+
+```toml
+[access]
+network = "ca_network.gpkg"      # roads and critical sites
+# sites = "sites.csv"            # optional: your own list, instead of OSM's
+# emergency_depth = 0.5          # deepest water an emergency vehicle can cross, m
+# car_depth = 0.3                # and a car
+# detour = 2000                  # extra distance that makes a long detour, m
+```
+
+One command extracts the network from an [OpenStreetMap extract](https://download.geofabrik.de/europe/portugal.html), and both languages read the result. Take in more than the flood map, since detours and the nearest fire station may lie outside it:
+
+```bash
+uv run coastal-flood build-network portugal-latest.osm.pbf \
+    --bounds -9.0 40.4 -8.3 42.0 --output ca_network.gpkg
+```
+
+- **Roads** are those open to motor vehicles, without tracks and pedestrian streets. One-way streets are respected. A stretch of at most 50 m closes to a vehicle when the depth anywhere along it exceeds the vehicle's limit. Bridges and tunnels never close themselves, since the DEM shows the ground and not the road, but the roads leading to them can.
+- **Depth limits** are the still-water limits for a small passenger car (0.3 m) and a large 4WD (0.5 m) in Smith, Modra, Tucker & Cox (2017), *Vehicle Stability Testing for Flood Flows*, [WRL Technical Report 2017/07](https://www.unsw.edu.au/content/dam/pdfs/engineering/civil-environmental/water-research-laboratory/publications/WRL-TR2017-07-Vehicle-Stability-Testing-for-Flood-Flows.pdf), Table ES-1. Moving water makes lower depths dangerous.
+- **Access** is the shortest route from any fire or ambulance station to the road vertex nearest to the building, compared with the route on dry roads: `reachable`, `detour` (over 2 km longer), `cut_off`, or `unknown` (no road within 250 m, or no route even when dry). A flooded station sends no vehicles.
+- **Sites** are schools, kindergartens, hospitals, health centres, care homes, and fire and ambulance stations. Each is `flooded` (its building, or failing that its position, has any depth), `cut_off` from emergency vehicles, or `operational`.
+- **Your own sites** go in a CSV with the columns `name`, `category`, `lon`, `lat` and optionally `site_id`. The categories are `school`, `kindergarten`, `hospital`, `health_centre`, `care_home`, `fire_station` and `ambulance_station`. The list replaces OSM's, so it must include the stations.
+
+OSM does not say which fire stations are private brigades (factories, the airport), so these count as stations too. The roads are © OpenStreetMap contributors, ODbL.
+
 ### Tiling: counting each pixel once
 
 Two things go wrong if a region is simply chopped into tiles:
@@ -406,6 +434,14 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 - **`buildings_by_class.csv`**: buildings affected, flooded footprint and damage (2025 euros) per class, and in all
 
 - **`sections.csv`**: buildings, estimated affected residents (and those aged 65 or more) and damage per census subsection; join it to the BGRI polygons on `section_id` = `BGRI2021`
+
+### Access
+
+With an `[access]` table:
+
+- `access.gpkg`: layer `buildings`, those reached only by a long detour or not at all, with the access and route lengths by emergency vehicle and by car; and layer `roads`, the flooded stretches, with their depth and `closed_to` (`all`, `car` or `none`).
+- `sites.csv`: each critical site's status, depth and access.
+- `sections_access.csv` (with a census): per section, the buildings and estimated residents cut off, those aged 65 or more, those cut off in dry homes, and those left with a long detour.
 
 ### VRT Mosaics
 - **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles

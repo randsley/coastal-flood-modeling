@@ -9,6 +9,7 @@ const CONFIG_KEYS = Dict(
     "tiles" => ["size", "overlap", "global_seed_downsample"],
     "exposure" => ["buildings", "layer", "census", "census_layer",
                    "landuse", "landuse_layer"],
+    "access" => ["network", "sites", "emergency_depth", "car_depth", "detour"],
 )
 
 
@@ -42,6 +43,11 @@ struct Config
     census_layer::Union{Nothing,String}
     landuse::Union{Nothing,String}
     landuse_layer::Union{Nothing,String}
+    network::Union{Nothing,String}
+    sites::Union{Nothing,String}
+    emergency_depth::Float64
+    car_depth::Float64
+    detour::Float64
 end
 
 
@@ -83,6 +89,9 @@ function load_config(path::AbstractString)
     exposure = tables["exposure"]
     isempty(exposure) || get(top, "depth", true) ||
         throw(ArgumentError("$path: [exposure] needs depth = true"))
+    access = tables["access"]
+    isempty(access) || !isempty(exposure) ||
+        throw(ArgumentError("$path: [access] needs an [exposure] table"))
     water_mask = get(baseline, "water_mask", nothing)
     # 0 switches the coarse pass off.
     seed = get(tiles, "global_seed_downsample", 16)
@@ -112,5 +121,10 @@ function load_config(path::AbstractString)
         get(exposure, "census_layer", nothing),
         haskey(exposure, "landuse") ? joinpath(folder, exposure["landuse"]) : nothing,
         get(exposure, "landuse_layer", nothing),
+        isempty(access) ? nothing : joinpath(folder, required("access", "network")),
+        haskey(access, "sites") ? joinpath(folder, access["sites"]) : nothing,
+        get(access, "emergency_depth", VEHICLE_DEPTH_M.emergency),
+        get(access, "car_depth", VEHICLE_DEPTH_M.car),
+        get(access, "detour", DETOUR_M),
     )
 end
