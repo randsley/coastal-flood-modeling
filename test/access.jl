@@ -206,6 +206,18 @@ make_graph(lines...; oneway=zeros(Int, length(lines))) = CoastalFlood.RoadGraph(
             @test east - west ≈ 162 * PIXEL_DEG
         end
 
+        @testset "water images leave new land to the depth layer" begin
+            mask = zeros(UInt8, 8, 5)
+            mask[1:3, :] .= CLASS_BASELINE
+            mask[4, :] .= CLASS_NEW   # in the second block with the sea
+            @test CoastalFlood.water_blocks(mask, 2) ==
+                  [trues(1, 3); falses(3, 3)]
+            with_water = CoastalFlood.impact_data(records, depth, meta["exposure"],
+                Dict("tide_zh" => 3.8, "surge" => 0, "slr" => 1);
+                mask_path=joinpath(dir, "out", "flood.tif"))
+            @test !isempty(with_water["water"])
+        end
+
         @testset "run_config writes the access outputs" begin
             @test isfile(joinpath(dir, "out", "impact_map.html"))
             @test meta["access"]["depth_limits_m"] == Dict("emergency" => 0.6, "car" => 0.3)

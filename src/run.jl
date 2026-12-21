@@ -47,7 +47,8 @@ function run_config(path::AbstractString; output=nothing)
             save_depth_geotiff(depth, geotransform, metadata, joinpath(dir, "depth.tif"))
         config.html_maps &&
             save_html_map(mask, metadata, joinpath(dir, "flood.html"); depth=depth)
-        run_exposure(config, joinpath(dir, "depth.tif"), dir, metadata)
+        run_exposure(config, joinpath(dir, "depth.tif"), joinpath(dir, "flood.tif"),
+                     dir, metadata)
         return metadata
     end
 
@@ -66,13 +67,14 @@ function run_config(path::AbstractString; output=nothing)
         merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0'))_depth.tif")
                             for t in tiles], joinpath(dir, "merged_depth.vrt"))
     end
-    run_exposure(config, joinpath(dir, "merged_depth.vrt"), dir, totals)
+    run_exposure(config, joinpath(dir, "merged_depth.vrt"), joinpath(dir, "merged.vrt"),
+                 dir, totals)
     return totals
 end
 
 
 # Assess the buildings of an [exposure] table against the depth raster.
-function run_exposure(config::Config, depth_path, dir, result::Dict)
+function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
     config.buildings === nothing && return
     records, summary = assess_buildings(depth_path, config.buildings;
                                         layer=config.buildings_layer,
@@ -109,7 +111,7 @@ function run_exposure(config::Config, depth_path, dir, result::Dict)
     config.html_maps && save_impact_map(
         records, depth_path, summary,
         Dict("tide_zh" => config.tide_zh, "surge" => config.surge, "slr" => config.slr),
-        joinpath(dir, "impact_map.html"); sections=totals, access)
+        joinpath(dir, "impact_map.html"); sections=totals, access, mask_path)
     return
 end
 

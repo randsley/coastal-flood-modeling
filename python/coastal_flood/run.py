@@ -81,7 +81,7 @@ def run_config(path, output=None):
             save_depth_geotiff(depth, transform, metadata, output / "depth.tif")
         if config.html_maps:
             save_html_map(mask, metadata, output / "flood.html", depth=depth)
-        _exposure(config, output / "depth.tif", output, metadata)
+        _exposure(config, output / "depth.tif", output / "flood.tif", output, metadata)
         return metadata
 
     tiles = create_tiles(config.bounds, config.tile_size, overlap=config.overlap)
@@ -99,11 +99,12 @@ def run_config(path, output=None):
         merge_tiles_to_vrt(
             [output / f"tile_{tile.index:03d}_depth.tif" for tile in tiles],
             output / "merged_depth.vrt")
-    _exposure(config, output / "merged_depth.vrt", output, totals)
+    _exposure(config, output / "merged_depth.vrt", output / "merged.vrt", output,
+              totals)
     return totals
 
 
-def _exposure(config, depth_path, output, result):
+def _exposure(config, depth_path, mask_path, output, result):
     """Assess the buildings of an [exposure] table against the depth raster."""
     if config.buildings is None:
         return
@@ -145,4 +146,5 @@ def _exposure(config, depth_path, output, result):
         save_impact_map(records, depth_path, summary,
                         {"tide_zh": config.tide_zh, "surge": config.surge,
                          "slr": config.slr},
-                        output / "impact_map.html", sections=totals, access=access)
+                        output / "impact_map.html", sections=totals, access=access,
+                        mask_path=mask_path)

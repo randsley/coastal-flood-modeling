@@ -448,6 +448,7 @@ With an `[access]` table:
 `impact_map.html`, written with an `[exposure]` table unless `html_maps = false`, puts everything on one map for the whole region, tiled or not:
 
 - flood depth in the four hazard bands. Rasters over 40 million pixels are reduced by blocks that show their greatest depth, so flooding looks up to a block wider than it is; use `depth.tif` for measurements;
+- the ground today's highest tide already reaches in the model, in blue, so the beach it covers does not look like dry land. It ends offshore where the survey does, and can include fields that sluices or pumps keep dry;
 - buildings, coloured by damage, by access for emergency vehicles or by access for cars;
 - flooded roads, by which vehicles they are closed to;
 - critical sites, with a list of those flooded or cut off.

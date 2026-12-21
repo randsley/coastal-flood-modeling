@@ -81,6 +81,11 @@ const DAMAGE = [[0, '#d9cffa', 'up to €10,000'], [1e4, '#a593f0', '€10,000�
                 [5e4, '#6a4ce2', '€50,000–250,000'], [2.5e5, '#2f1a86', 'over €250,000']];
 const ACCESS = {cut_off: ['#111111', 'cut off'], detour: ['#257de0', 'long detour']};
 
+// Today's water, below the depth
+const WATER = '#2979c9';
+const water = data.water && L.layerGroup(
+  data.water.map(d => L.imageOverlay(d.png, d.bounds, {opacity: .45, zIndex: 0}))).addTo(map);
+
 // Depth
 const depth = L.layerGroup(data.depth.map(d => L.imageOverlay(d.png, d.bounds, {opacity: .8})));
 depth.addTo(map);
@@ -142,6 +147,7 @@ for (const s of data.sites || []) {
 affected.addTo(map);
 
 const overlays = {'Flood depth': depth, 'Buildings': buildings};
+if (water) overlays["Today's highest tide"] = water;
 if (access) Object.assign(overlays, {'Flooded roads': roads,
   'Sites flooded or cut off': affected, 'Other critical sites': others});
 L.control.layers({'Streets': streets, 'Satellite': satellite}, overlays,
@@ -205,6 +211,11 @@ function drawKey() {
 drawKey();
 const legend = el('div', {}, el('h4', {}, 'Depth'),
                   ...DEPTH.map(d => entry(swatch(d[0]), d[1])));
+if (water) {
+  const mark = swatch(WATER); mark.style.opacity = .45;
+  legend.append(entry(mark, "today's highest tide, as modelled"),
+    el('p', {}, 'The blue ends offshore where the terrain survey does. It can include fields that sluices or pumps keep dry.'));
+}
 if (access) {
   const choice = el('fieldset', {}, el('legend', {}, 'Colour buildings by'));
   for (const [value, text] of [['damage', 'damage'], ['emergency', 'access by emergency vehicles'],
