@@ -12,7 +12,7 @@ julia --project=. bin/coastal_flood.jl run --config scenarios/caminha_aveiro.tom
 
 The results go to `output/caminha_aveiro/`. The command will:
 - ✅ Split the region into manageable tiles (18 at the default 0.15°)
-- ✅ Run one coarse whole-region connectivity pass, so tile borders only admit water where water really reaches
+- ✅ Follow the water across tile borders, so they only admit water where water really reaches
 - ✅ Process each tile with flood simulation, then crop it to its non-overlapping core
 - ✅ Save classified GeoTIFFs (0 dry, 1 newly inundated land, 2 baseline water) and HTML maps
 - ✅ Create a merged VRT for QGIS
@@ -83,7 +83,8 @@ At `downsample=4` (~2 m from the 50 cm VRT):
 | 150 km coast | 0.15° | 18 tiles | ~1 GB | ~17 min |
 | 200 km coast | 0.15° | ~24 tiles | ~1 GB | ~25 min |
 
-Add a few minutes for the one-off coarse whole-region connectivity pass. At
+The times roughly double, because every tile is first read once to follow the
+water across tile borders. At
 native 50 cm (`downsample=1`) a 0.15° tile is ~1.1 × 10⁹ pixels and needs well
 over 10 GB, so plan on a coarser grid or smaller tiles.
 
@@ -113,7 +114,6 @@ All of these are settings in the scenario file.
 |---|---|
 | Out of memory | Smaller tiles (`size = 0.10`), or a coarser grid (`downsample = 4` needs 1/16 of the memory) |
 | Linear artefacts at tile boundaries | More overlap: `overlap = 0.01` (1 km) |
-| Rectangular patches of "flood" inland | Tile borders seeding closed basins. Keep the coarse pass on, or make it finer: `global_seed_downsample = 8` |
 | Takes too long | `html_maps = false` writes only GeoTIFFs |
 
 ## Output Files

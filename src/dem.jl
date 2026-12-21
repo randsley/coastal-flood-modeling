@@ -29,6 +29,76 @@ struct DemWindow
 end
 
 
+# The pixels of `ds` that `bounds` covers, in whole output pixels, as
+# (column offset, row offset, width, height); `nothing` if there are none.
+function source_window(ds, bounds::Tuple, downsample::Int)
+    min_lon, min_lat, max_lon, max_lat = bounds
+    gt = ArchGDAL.getgeotransform(ds)
+    raster_w = ArchGDAL.width(ds)
+    raster_h = ArchGDAL.height(ds)
+    res_x = gt[2]
+    res_y = gt[6]   # negative for a north-up raster
+
+    # Fractional pixel window of the request, snapped outwards to whole
+    # output pixels, then clipped. The output grid is anchored at the
+    # raster's origin, not the window's, so every tile of a decimated run
+    # samples the same source pixels.
+    first_px(x) = max(0, fld(floor(Int, x + PIXEL_EDGE_TOL), downsample) * downsample)
+    last_px(x, size) =
+        min(size, cld(ceil(Int, x - PIXEL_EDGE_TOL), downsample) * downsample)
+
+    col_a = (min_lon - gt[1]) / res_x
+    col_b = (max_lon - gt[1]) / res_x
+    row_a = (max_lat - gt[4]) / res_y
+    row_b = (min_lat - gt[4]) / res_y
+
+    col_off = first_px(min(col_a, col_b))
+    col_end = last_px(max(col_a, col_b), raster_w)
+    row_off = first_px(min(row_a, row_b))
+    row_end = last_px(max(row_a, row_b), raster_h)
+
+    if col_end <= col_off || row_end <= row_off
+        return nothing
+    end
+
+    # Trim to a whole multiple of `downsample` so the output pixel size is
+    # exactly downsample x the source pixel size.
+    width = col_end - col_off
+    height = row_end - row_off
+    if downsample > 1
+        width = max(downsample, (width ÷ downsample) * downsample)
+        height = max(downsample, (height ÷ downsample) * downsample)
+        width = min(width, raster_w - col_off)
+        height = min(height, raster_h - row_off)
+    end
+    return (col_off, row_off, width, height)
+end
+
+
+"""
+    output_window(vrt_path, bounds; downsample=1)
+
+The window [`read_dem_window`](@ref) would return, without reading it: `pixels`
+is `(x0, y0, x1, y1)` on the output grid of the whole raster, 0-based and with
+the ends exclusive, and `geotransform` is that grid's. Returns `nothing` where
+`bounds` lie outside the raster.
+"""
+function output_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
+    downsample = max(1, Int(downsample))
+    ArchGDAL.read(vrt_path) do ds
+        source = source_window(ds, bounds, downsample)
+        source === nothing && return nothing
+        col_off, row_off, width, height = source
+        gt = ArchGDAL.getgeotransform(ds)
+        x0, y0 = col_off ÷ downsample, row_off ÷ downsample
+        return (pixels=(x0, y0, x0 + max(1, width ÷ downsample),
+                        y0 + max(1, height ÷ downsample)),
+                geotransform=[gt[1], gt[2] * downsample, 0.0,
+                              gt[4], 0.0, gt[6] * downsample])
+    end
+end
+
+
 """
     read_dem_window(vrt_path, bounds; downsample=1)
 
@@ -50,49 +120,15 @@ they will be stretched into the wrong position.
 """
 function read_dem_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
     downsample = max(1, Int(downsample))
-    min_lon, min_lat, max_lon, max_lat = bounds
-
     local dem, nodata_mask, out_gt, bounds_read, crs
 
     ArchGDAL.read(vrt_path) do ds
-        gt = ArchGDAL.getgeotransform(ds)
-        raster_w = ArchGDAL.width(ds)
-        raster_h = ArchGDAL.height(ds)
-        res_x = gt[2]
-        res_y = gt[6]   # negative for a north-up raster
-
-        # Fractional pixel window of the request, snapped outwards to whole
-        # output pixels, then clipped. The output grid is anchored at the
-        # raster's origin, not the window's, so every tile of a decimated run
-        # samples the same source pixels.
-        first_px(x) = max(0, fld(floor(Int, x + PIXEL_EDGE_TOL), downsample) * downsample)
-        last_px(x, size) =
-            min(size, cld(ceil(Int, x - PIXEL_EDGE_TOL), downsample) * downsample)
-
-        col_a = (min_lon - gt[1]) / res_x
-        col_b = (max_lon - gt[1]) / res_x
-        row_a = (max_lat - gt[4]) / res_y
-        row_b = (min_lat - gt[4]) / res_y
-
-        col_off = first_px(min(col_a, col_b))
-        col_end = last_px(max(col_a, col_b), raster_w)
-        row_off = first_px(min(row_a, row_b))
-        row_end = last_px(max(row_a, row_b), raster_h)
-
-        if col_end <= col_off || row_end <= row_off
+        source = source_window(ds, bounds, downsample)
+        source === nothing &&
             error("Requested bounds $bounds do not overlap the raster extent")
-        end
-
-        # Trim to a whole multiple of `downsample` so the output pixel size is
-        # exactly downsample x the source pixel size.
-        width = col_end - col_off
-        height = row_end - row_off
-        if downsample > 1
-            width = max(downsample, (width ÷ downsample) * downsample)
-            height = max(downsample, (height ÷ downsample) * downsample)
-            width = min(width, raster_w - col_off)
-            height = min(height, raster_h - row_off)
-        end
+        col_off, row_off, width, height = source
+        gt = ArchGDAL.getgeotransform(ds)
+        res_x, res_y = gt[2], gt[6]
 
         out_w = max(1, width ÷ downsample)
         out_h = max(1, height ÷ downsample)

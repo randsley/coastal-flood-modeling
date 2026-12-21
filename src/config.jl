@@ -6,7 +6,7 @@ const CONFIG_KEYS = Dict(
     "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample"],
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
-    "tiles" => ["size", "overlap", "global_seed_downsample"],
+    "tiles" => ["size", "overlap"],
     "exposure" => ["buildings", "layer", "census", "census_layer",
                    "landuse", "landuse_layer"],
     "access" => ["network", "sites", "emergency_depth", "car_depth", "detour"],
@@ -36,7 +36,6 @@ struct Config
     water_mask_is_land::Bool
     tile_size::Union{Nothing,Float64}
     overlap::Float64
-    global_seed_downsample::Union{Nothing,Int}
     buildings::Union{Nothing,String}
     buildings_layer::Union{Nothing,String}
     census::Union{Nothing,String}
@@ -93,8 +92,6 @@ function load_config(path::AbstractString)
     isempty(access) || !isempty(exposure) ||
         throw(ArgumentError("$path: [access] needs an [exposure] table"))
     water_mask = get(baseline, "water_mask", nothing)
-    # 0 switches the coarse pass off.
-    seed = get(tiles, "global_seed_downsample", 16)
 
     return Config(
         joinpath(folder, required("", "dem")),
@@ -114,7 +111,6 @@ function load_config(path::AbstractString)
         get(baseline, "water_mask_is_land", false),
         isempty(tiles) ? nothing : required("tiles", "size"),
         get(tiles, "overlap", 0.005),
-        seed == 0 ? nothing : seed,
         isempty(exposure) ? nothing : joinpath(folder, required("exposure", "buildings")),
         get(exposure, "layer", nothing),
         haskey(exposure, "census") ? joinpath(folder, exposure["census"]) : nothing,

@@ -89,7 +89,6 @@ def run_config(path, output=None):
     results, totals = process_tiles(
         config.dem, tiles, *levels, output_dir=output,
         save_individual_maps=config.html_maps,
-        global_seed_downsample=config.global_seed_downsample,
         depth=config.depth, **options)
     if totals["tiles_failed"]:
         raise RuntimeError(f"{totals['tiles_failed']} of {len(tiles)} tiles "

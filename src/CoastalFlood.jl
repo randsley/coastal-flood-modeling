@@ -31,17 +31,18 @@ export assess_access, save_access_gpkg, save_section_access_table, save_site_tab
 export save_impact_map
 export read_buildings, save_buildings_gpkg, save_class_table
 export CLASS_BASELINE, CLASS_DRY, CLASS_NEW, DEPTH_BAND_EDGES_M, DEPTH_BAND_LABELS
-export Config, GlobalSeedMask, Tile
-export build_global_seed_mask, compute_thresholds, connected_flood
+export Config, Tile, TileBorders
+export compute_thresholds, connected_flood
 export create_index_map, create_tiles, crop_to_core, depth_band, depth_statistics
 export load_config
 export merge_tiles_to_vrt, pixel_dimensions_m, plot_results, print_summary
 export process_tiles, read_dem_window, run_config, run_simulation_on_vrt
 export save_depth_geotiff, save_flood_geotiff, save_html_map, static_depth
-export summarize_mask
+export summarize_mask, tile_borders
 
 include("dem.jl")
 include("flood.jl")
+include("borders.jl")
 include("simulation.jl")
 include("depth.jl")
 include("output.jl")

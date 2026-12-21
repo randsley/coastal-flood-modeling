@@ -103,17 +103,15 @@ Process a list of tiles and total their areas without double counting.
 
 Each tile is simulated on its padded extent and then cropped to its core before
 anything is saved or counted, so the overlap strips contribute to connectivity
-but not to the total.
+but not to the total. [`tile_borders`](@ref) first works out where water crosses
+the tile borders, so the tiles flood exactly what a single pass over the region
+would.
 
 # Keywords
 - `output_dir::String="tiles"`
 - `datum_offset::Real=2.00`
 - `save_individual_maps::Bool=true`
 - `downsample::Integer=1`
-- `global_seed_downsample=16`: resolution of the coarse whole-region
-  connectivity pass that stops tile borders from seeding closed basins. Set to
-  `nothing` to seed from every tile border, which is faster but over-predicts
-  inland flooding.
 - `depth::Bool=true`: also compute the static flood depth, write it as
   `tile_NNN_depth.tif` and total its hazard bands.
 - any further keywords are forwarded to [`run_simulation_on_vrt`](@ref), e.g.
@@ -132,7 +130,6 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
                        datum_offset::Real=2.00,
                        save_individual_maps::Bool=true,
                        downsample::Integer=1,
-                       global_seed_downsample=16,
                        depth::Bool=true,
                        simulation_kwargs...)
 
@@ -149,25 +146,14 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
 
     kwargs = Dict{Symbol,Any}(simulation_kwargs)
 
-    global_seed = nothing
-    if global_seed_downsample !== nothing && global_seed_downsample !== false
-        levels = compute_thresholds(tide_zh, surge, slr;
-            datum_offset=datum_offset,
-            baseline_tide_zh=get(kwargs, :baseline_tide_zh, nothing),
-            baseline_surge=get(kwargs, :baseline_surge, 0.0),
-            baseline_slr=get(kwargs, :baseline_slr, 0.0))
-
-        region = (
-            minimum(t.core[1] for t in tiles),
-            minimum(t.core[2] for t in tiles),
-            maximum(t.core[3] for t in tiles),
-            maximum(t.core[4] for t in tiles),
-        )
-        global_seed = build_global_seed_mask(
-            vrt_path, region, levels.flood_threshold, levels.baseline_threshold;
-            downsample=global_seed_downsample)
-        println()
-    end
+    println("Following the water across tile borders...\n")
+    levels = compute_thresholds(tide_zh, surge, slr;
+        datum_offset=datum_offset,
+        baseline_tide_zh=get(kwargs, :baseline_tide_zh, nothing),
+        baseline_surge=get(kwargs, :baseline_surge, 0.0),
+        baseline_slr=get(kwargs, :baseline_slr, 0.0))
+    borders = tile_borders(vrt_path, tiles, levels.flood_threshold,
+                           levels.baseline_threshold; downsample=downsample)
 
     results = []
     totals = Dict{String,Any}(
@@ -179,7 +165,6 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         "naive_gross_km2" => 0.0,
         "tiles_ok" => 0, "tiles_failed" => 0,
         "downsample" => Int(downsample),
-        "global_seed_downsample" => global_seed_downsample,
         "depth" => depth,
     )
     if depth
@@ -191,7 +176,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
 
     start_time = now()
 
-    for tile in tiles
+    for (tile, border) in zip(tiles, borders)
         idx = tile.index
         println("\n[$idx/$(length(tiles))] Processing tile $(idx)...")
         println("  Computed on: $(round.(tile.bounds, digits=4))")
@@ -202,7 +187,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
                 vrt_path, tide_zh, surge, slr, tile.bounds;
                 datum_offset=datum_offset,
                 downsample=downsample,
-                global_seed=global_seed,
+                borders=border,
                 return_depth=depth,
                 verbose=false,
                 kwargs...)

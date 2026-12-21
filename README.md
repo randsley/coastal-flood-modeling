@@ -80,7 +80,7 @@ julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
 
 A single region writes `flood.tif` and `flood.html`. For a region longer than about 50 km, use a scenario with a `[tiles]` table. It then:
 - Divides the region into manageable tiles (~16.5 km cores)
-- Runs one coarse whole-region connectivity pass, so tile borders only admit water where water really reaches
+- Follows the water across tile borders, so they only admit water where water really reaches
 - Processes each tile with 500 m of overlap for flood connectivity, then crops it to its non-overlapping core
 - Writes `tile_NNN.tif` and `tile_NNN.html` per tile, and `tile_index.html` showing the grid
 - Reports regional totals with every pixel counted once
@@ -390,9 +390,9 @@ OSM does not say which fire stations are private brigades (factories, the airpor
 Two things go wrong if a region is simply chopped into tiles:
 
 1. **Overlap double counting.** Tiles are padded by `overlap` on each interior side so flooding can cross their boundaries, which means neighbours share a strip twice the overlap wide. Each tile is therefore cropped to its non-overlapping `core` before anything is saved or counted. Cores partition the region exactly, so the total is exact.
-2. **False seeding from tile edges.** A tile's border is an artefact of tiling, not coastline. Seeding water from all of it floods every closed basin the border happens to cut through — around Aveiro, salt pans and drainage basins. Before the tiles are processed, one cheap connected-flooding pass is run over the *whole* region at a coarse resolution (`global_seed_downsample`, default 16); a tile's border may then only admit water where that pass says water genuinely reaches. The coarse masks are dilated by one coarse pixel so a narrow connection is not lost.
+2. **False seeding from tile edges.** A tile's border is an artefact of tiling, not coastline. Seeding water from all of it floods every closed basin the border happens to cut through — around Aveiro, salt pans and drainage basins. Before the tiles are processed, the low ground of every tile is therefore split into connected pieces, at the resolution of the run, and pieces of different tiles that share a pixel are joined. A tile's border then only admits water where its piece is joined to the sea, whichever tiles the water crosses on the way.
 
-When the coarse pass runs at the same resolution as the tiles, a tiled run reproduces a single-pass run pixel for pixel; this is asserted by the test suites. A coarser pass is an approximation: it can miss a connection narrower than its grid or admit water just beyond one, so a few pixels near tile borders may differ. Lower `global_seed_downsample` to reduce the difference.
+A tiled run thus reproduces a single-pass run pixel for pixel; this is asserted by the test suites. It reads every tile twice, but holds only one in memory at a time.
 
 ### Resolution
 

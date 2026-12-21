@@ -9,9 +9,9 @@ from xml.sax.saxutils import escape
 import numpy as np
 import rasterio
 
+from .borders import tile_borders
 from .dem import crop_to_core
 from .depth import DEPTH_BAND_LABELS, depth_statistics
-from .flood import build_global_seed_mask
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .simulation import (
     compute_thresholds,
@@ -117,7 +117,6 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
                   output_dir="tiles", datum_offset=2.00,
                   save_individual_maps=True,
                   downsample=1,
-                  global_seed_downsample=16,
                   depth=True,
                   **simulation_kwargs):
     """
@@ -125,7 +124,9 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
 
     Each tile is simulated on its padded extent and then cropped to its core
     before anything is saved or counted, so the overlap strips contribute to
-    connectivity but not to the total.
+    connectivity but not to the total. `tile_borders` first works out where
+    water crosses the tile borders, so the tiles flood exactly what a single
+    pass over the region would.
 
     Parameters
     ----------
@@ -136,11 +137,6 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     datum_offset : float, optional
     save_individual_maps : bool, optional
     downsample : int, optional
-    global_seed_downsample : int or None, optional
-        Resolution of the coarse whole-region connectivity pass that stops tile
-        borders from seeding closed basins (default 16). Set to None to seed
-        from every tile border, which is faster but over-predicts inland
-        flooding.
     depth : bool, optional
         Also compute the static flood depth, write it as tile_NNN_depth.tif and
         total its hazard bands (default True).
@@ -168,24 +164,15 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     print(f"Output directory: {output_dir}")
     print("=" * 70 + "\n")
 
-    global_seed = None
-    if global_seed_downsample:
-        levels = compute_thresholds(
-            tide_zh, surge, slr, datum_offset,
-            simulation_kwargs.get("baseline_tide_zh"),
-            simulation_kwargs.get("baseline_surge", 0.0),
-            simulation_kwargs.get("baseline_slr", 0.0),
-        )
-        region = (
-            min(t.core[0] for t in tiles), min(t.core[1] for t in tiles),
-            max(t.core[2] for t in tiles), max(t.core[3] for t in tiles),
-        )
-        global_seed = build_global_seed_mask(
-            vrt_path, region,
-            levels["flood_threshold"], levels["baseline_threshold"],
-            downsample=global_seed_downsample,
-        )
-        print("")
+    print("Following the water across tile borders...\n")
+    levels = compute_thresholds(
+        tide_zh, surge, slr, datum_offset,
+        simulation_kwargs.get("baseline_tide_zh"),
+        simulation_kwargs.get("baseline_surge", 0.0),
+        simulation_kwargs.get("baseline_slr", 0.0),
+    )
+    borders = tile_borders(vrt_path, tiles, levels["flood_threshold"],
+                           levels["baseline_threshold"], downsample)
 
     results = []
     totals = {
@@ -197,7 +184,6 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         "tiles_ok": 0, "tiles_failed": 0,
         "downsample": downsample,
         "depth": depth,
-        "global_seed_downsample": global_seed_downsample,
     }
     if depth:
         totals.update(depth_band_pixels=[0] * len(DEPTH_BAND_LABELS),
@@ -206,7 +192,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
 
     start_time = datetime.now()
 
-    for tile in tiles:
+    for tile, border in zip(tiles, borders, strict=True):
         idx = tile.index
         print(f"\n[{idx}/{len(tiles)}] Processing tile {idx}...")
         print(f"  Computed on: {tuple(round(v, 4) for v in tile.bounds)}")
@@ -217,7 +203,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
                 vrt_path, tide_zh, surge, slr, tile.bounds,
                 datum_offset=datum_offset,
                 downsample=downsample,
-                global_seed=global_seed,
+                borders=border,
                 return_depth=depth,
                 verbose=False,
                 **simulation_kwargs

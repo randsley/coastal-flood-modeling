@@ -198,8 +198,8 @@ Tile 5: 0 flooded pixels (ocean only) ← Expected!
 If you see linear artifacts at tile boundaries:
 - Increase overlap from 0.005° to 0.01°
 - Ensure tiles are processed with same datum_offset
-- Check that `global_seed_downsample` is not `nothing`/`None`. Without the
-  coarse whole-region pass, every tile border seeds water, which floods closed
+- Use `process_tiles`, not `run_simulation_on_vrt` on each tile by itself.
+  Without `tile_borders`, every tile border lets water in, which floods closed
   basins the border cuts through and leaves a rectangular stain on the map.
 
 ### Inconsistent Statistics

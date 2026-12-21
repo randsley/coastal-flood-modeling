@@ -21,6 +21,66 @@ METERS_PER_DEG_LAT = 111320.0
 PIXEL_EDGE_TOL = 1e-6
 
 
+def _source_window(src, bounds, downsample):
+    """The pixels of `src` that `bounds` covers, in whole output pixels."""
+    win = from_bounds(*bounds, transform=src.transform)
+
+    # Snap outwards to whole output pixels, then clip to the raster. The
+    # output grid is anchored at the raster's origin, not the window's, so
+    # every tile of a decimated run samples the same source pixels.
+    def first(x):
+        return max(0, int(np.floor(x + PIXEL_EDGE_TOL)) // downsample * downsample)
+
+    def last(x, size):
+        end = int(np.ceil(x - PIXEL_EDGE_TOL))
+        return min(size, -(-end // downsample) * downsample)
+
+    col_off = first(win.col_off)
+    row_off = first(win.row_off)
+    col_end = last(win.col_off + win.width, src.width)
+    row_end = last(win.row_off + win.height, src.height)
+
+    if col_end <= col_off or row_end <= row_off:
+        raise ValueError(
+            f"Requested bounds {bounds} do not overlap the raster extent "
+            f"{tuple(src.bounds)}"
+        )
+
+    # Trim to a whole multiple of `downsample` so the output pixel size is
+    # exactly downsample x the source pixel size.
+    width = col_end - col_off
+    height = row_end - row_off
+    if downsample > 1:
+        width = max(downsample, (width // downsample) * downsample)
+        height = max(downsample, (height // downsample) * downsample)
+        width = min(width, src.width - col_off)
+        height = min(height, src.height - row_off)
+
+    return Window(col_off, row_off, width, height)
+
+
+def output_window(vrt_path, bounds, downsample=1):
+    """
+    The window `read_dem_window` would return, without reading it.
+
+    Returns
+    -------
+    window : tuple
+        (col0, row0, col1, row1) on the output grid of the whole raster, the
+        ends exclusive.
+    transform : rasterio.Affine
+        Transform of that grid.
+    """
+    downsample = max(1, int(downsample))
+    with rasterio.open(vrt_path) as src:
+        win = _source_window(src, bounds, downsample)
+        t = src.transform
+    col0, row0 = win.col_off // downsample, win.row_off // downsample
+    return ((col0, row0, col0 + max(1, win.width // downsample),
+             row0 + max(1, win.height // downsample)),
+            Affine(t.a * downsample, 0.0, t.c, 0.0, t.e * downsample, t.f))
+
+
 def read_dem_window(vrt_path, bounds, downsample=1):
     """
     Read a DEM subset, optionally decimated, and clean its NoData.
@@ -54,40 +114,8 @@ def read_dem_window(vrt_path, bounds, downsample=1):
     downsample = max(1, int(downsample))
 
     with rasterio.open(vrt_path) as src:
-        win = from_bounds(*bounds, transform=src.transform)
-
-        # Snap outwards to whole output pixels, then clip to the raster. The
-        # output grid is anchored at the raster's origin, not the window's, so
-        # every tile of a decimated run samples the same source pixels.
-        def first(x):
-            return max(0, int(np.floor(x + PIXEL_EDGE_TOL)) // downsample * downsample)
-
-        def last(x, size):
-            end = int(np.ceil(x - PIXEL_EDGE_TOL))
-            return min(size, -(-end // downsample) * downsample)
-
-        col_off = first(win.col_off)
-        row_off = first(win.row_off)
-        col_end = last(win.col_off + win.width, src.width)
-        row_end = last(win.row_off + win.height, src.height)
-
-        if col_end <= col_off or row_end <= row_off:
-            raise ValueError(
-                f"Requested bounds {bounds} do not overlap the raster extent "
-                f"{tuple(src.bounds)}"
-            )
-
-        # Trim to a whole multiple of `downsample` so the output pixel size is
-        # exactly downsample x the source pixel size.
-        width = col_end - col_off
-        height = row_end - row_off
-        if downsample > 1:
-            width = max(downsample, (width // downsample) * downsample)
-            height = max(downsample, (height // downsample) * downsample)
-            width = min(width, src.width - col_off)
-            height = min(height, src.height - row_off)
-
-        win = Window(col_off, row_off, width, height)
+        win = _source_window(src, bounds, downsample)
+        width, height = win.width, win.height
         out_w = max(1, width // downsample)
         out_h = max(1, height // downsample)
 
