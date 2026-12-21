@@ -1,8 +1,5 @@
 # Documents folder (local working documents, not for version control)
-docs/*
-!docs/images/
-docs/images/*
-!docs/images/*.png
+docs/
 
 # Large DEM Data Files (too large for GitHub)
 DEM/
@@ -17,6 +14,7 @@ parity-out/
 *.html
 !python/coastal_flood/impact_map.html
 !python/coastal_flood/report.html
+!website/demo/espinho.html
 *.png
 *.log
 
@@ -66,8 +64,11 @@ build/
 # Local AI assistant guidance, kept out of the published repo
 CLAUDE.md
 
-# ...but README illustrations are tracked (must come after the *.png rule above)
-!docs/images/*.png
+# ...but illustrations are tracked (must come after the *.png rule above)
+!website/images/*.png
+
+# Built documentation
+site/
 
 # Local Python environment
 .venv/
