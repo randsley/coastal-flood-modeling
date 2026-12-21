@@ -318,10 +318,10 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 ## Example Results
 
 ![Espinho flood map](docs/images/espinho_flood_map.png)
-*The Espinho scenario's `flood.html` at native 50 cm, from an earlier download of
-the DEM than the table below: **red** is newly inundated land,
-**blue** is water already there today. The straight-edged blue rectangles
-offshore are the limit of DGT tile coverage, not flooding — see
+*The Espinho scenario's `flood.html` at native 50 cm, with the DGT tiles available
+in December 2026: **red** is newly inundated land, **blue** is water already there
+today. The blue strip ends a few hundred metres offshore, with rounded bulges,
+because that is where the survey stops, not where the water does; see
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).*
 
 The same run also writes `flood.tif`, a classified GeoTIFF
