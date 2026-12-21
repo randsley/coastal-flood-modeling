@@ -207,8 +207,8 @@ function page(language) {
   const number = (v, digits = 0) => v.toLocaleString(t.locale, {
     minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always'});
   const people = v => number(Math.round(v / 10) * 10);
-  const money = v => number(v / 1e6, 1);
   const {scenario: s, totals, access} = data;
+  const money = v => number(v / 1e6, totals.damage_eur < 1e6 ? 2 : 1);
   const hasPeople = totals.residents_affected !== null;
   const facts = {
     people: hasPeople, access: Boolean(access),
