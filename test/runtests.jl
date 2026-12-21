@@ -402,3 +402,5 @@ mktempdir() do tmp
 end
 
 include("depth.jl")
+
+include("exposure.jl")

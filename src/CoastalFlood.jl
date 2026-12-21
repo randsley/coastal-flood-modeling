@@ -24,6 +24,9 @@ using Printf: @printf, @sprintf
 using Statistics: mean
 using TOML
 
+export CLASSES, DAMAGE_CLASSES, PRICE_FACTOR, PRICE_YEAR
+export assess_buildings, building_class, damage_fraction, max_damage_eur_m2
+export read_buildings, save_buildings_gpkg, save_class_table
 export CLASS_BASELINE, CLASS_DRY, CLASS_NEW, DEPTH_BAND_EDGES_M, DEPTH_BAND_LABELS
 export Config, GlobalSeedMask, Tile
 export build_global_seed_mask, compute_thresholds, connected_flood
@@ -40,6 +43,7 @@ include("simulation.jl")
 include("depth.jl")
 include("output.jl")
 include("tiling.jl")
+include("exposure.jl")
 include("config.jl")
 include("run.jl")
 

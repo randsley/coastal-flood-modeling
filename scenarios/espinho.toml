@@ -27,3 +27,9 @@ datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
 # slr = 0.0
 # water_mask = "water.geojson"    # a polygon layer instead of the DEM
 # water_mask_is_land = false
+
+# Buildings: depth and damage per building, from an OSM extract in EPSG:4326
+# (see the README for the ogr2ogr command).
+#
+# [exposure]
+# buildings = "../data/espinho_buildings.gpkg"

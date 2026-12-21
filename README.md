@@ -303,6 +303,30 @@ The figures are `depth_band_km2` and `depth_band_pixels` (one entry per band), `
 
 Set `depth = false` in a scenario file to skip the depth outputs.
 
+### Buildings and damage
+
+With an `[exposure]` table, a run also assesses every building on the depth raster:
+
+```toml
+[exposure]
+buildings = "espinho_buildings.gpkg"   # polygons in the DEM's CRS (EPSG:4326)
+# layer = "multipolygons"              # optional; the default for .osm.pbf
+```
+
+The buildings are normally OpenStreetMap footprints (ODbL, © OpenStreetMap contributors). GDAL reads a whole `.osm.pbf` before filtering it, so cut an extract for the region first:
+
+```bash
+ogr2ogr -spat -8.70 40.95 -8.60 41.03 -where "building IS NOT NULL" \
+    espinho_buildings.gpkg portugal-latest.osm.pbf multipolygons
+```
+
+- **Pixels.** A building takes the depth pixels whose centres fall inside it; one too small to contain a centre takes the pixel under it. It is *affected* if any of them is wet. Baseline water has no depth, so a building standing in it is not counted.
+- **Class.** From the OSM `building` tag (house, apartments → residential; retail, school, church → commercial; warehouse, shed → industrial; roof, ruins → counted but not damaged), else from `shop`, `office`, `tourism` or `amenity` (commercial) or `craft` or `man_made` (industrial). An untagged `building=yes` is taken as residential, as most buildings in Portugal are; `class_source` records which tag decided.
+- **Damage.** The JRC European depth–damage curve of the class gives the share of the maximum damage at each pixel's depth (0 where dry); the building's damage is the mean share × footprint area × the JRC maximum damage for Portugal (structure plus contents): 617.68 €/m² residential, 870.86 commercial and 720.11 industrial, in 2010 euros ([Huizinga et al. 2017](https://doi.org/10.2760/16510)). These are brought to **2025 prices** with INE's construction cost index for new housing (ICCHN, via Eurostat `sts_copi_a`: 81.0 in 2010, 125.2 in 2025, a factor of 1.546).
+- **An upper bound, and an estimate.** The depth is static, and the JRC values are national averages from construction costs; the figures compare scenarios and places, they do not price a particular building.
+
+Outputs are `buildings.gpkg` (affected buildings, with `class`, `footprint_m2`, `flooded_share`, `depth_max_m`, `depth_mean_m`, `damage_fraction` and `damage_eur`; the sources are in the layer metadata) and `buildings_by_class.csv`. Residents and residents aged 65+ per census section (INE BGRI 2021) will follow.
+
 ### Tiling: counting each pixel once
 
 Two things go wrong if a region is simply chopped into tiles:
@@ -346,6 +370,10 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 - **Technology**: Leaflet.js with embedded PNG overlay
 - **Encoding**: written as UTF-8, matching the charset the document declares. (Earlier versions used Python's platform default, which on Windows is cp1252 and turned `km²` into `km�`.)
 - **Use**: Presentations, web sharing, quick visualization
+
+### Buildings
+- **`buildings.gpkg`**: affected buildings (layer `buildings`), one row each, with their depth and damage; see [Buildings and damage](#buildings-and-damage)
+- **`buildings_by_class.csv`**: buildings affected, flooded footprint and damage (2025 euros) per class, and in all
 
 ### VRT Mosaics
 - **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles

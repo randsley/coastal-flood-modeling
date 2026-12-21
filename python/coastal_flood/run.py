@@ -3,6 +3,12 @@
 from pathlib import Path
 
 from .config import load_config
+from .exposure import (
+    assess_buildings,
+    print_exposure_summary,
+    save_buildings_gpkg,
+    save_class_table,
+)
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .simulation import run_simulation_on_vrt
 from .tiling import create_index_map, create_tiles, merge_tiles_to_vrt, process_tiles
@@ -15,7 +21,9 @@ def run_config(path, output=None):
     A single region gives flood.tif, depth.tif and flood.html. With a [tiles]
     table, each tile gives tile_NNN.tif, tile_NNN_depth.tif and tile_NNN.html,
     plus tile_index.html and the mosaics merged.vrt and merged_depth.vrt. The
-    depth files are left out when the file sets depth = false.
+    depth files are left out when the file sets depth = false. With an
+    [exposure] table, buildings.gpkg and buildings_by_class.csv follow, and the
+    returned dict gains an "exposure" summary.
 
     Parameters
     ----------
@@ -60,6 +68,7 @@ def run_config(path, output=None):
             save_depth_geotiff(depth, transform, metadata, output / "depth.tif")
         if config.html_maps:
             save_html_map(mask, metadata, output / "flood.html", depth=depth)
+        _exposure(config, output / "depth.tif", output, metadata)
         return metadata
 
     tiles = create_tiles(config.bounds, config.tile_size, overlap=config.overlap)
@@ -78,4 +87,21 @@ def run_config(path, output=None):
         merge_tiles_to_vrt(
             [output / f"tile_{tile.index:03d}_depth.tif" for tile in tiles],
             output / "merged_depth.vrt")
+    _exposure(config, output / "merged_depth.vrt", output, totals)
     return totals
+
+
+def _exposure(config, depth_path, output, result):
+    """Assess the buildings of an [exposure] table against the depth raster."""
+    if config.buildings is None:
+        return
+    import rasterio
+
+    records, summary = assess_buildings(depth_path, config.buildings,
+                                        config.buildings_layer)
+    with rasterio.open(depth_path) as src:
+        crs = src.crs.to_wkt()
+    save_buildings_gpkg(records, crs, output / "buildings.gpkg")
+    save_class_table(summary, output / "buildings_by_class.csv")
+    print_exposure_summary(summary)
+    result["exposure"] = summary

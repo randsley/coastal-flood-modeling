@@ -12,16 +12,30 @@ DEPTH_TOLERANCE_M elsewhere. Both implementations compute
 float32(threshold - float64(ground)), so they are expected to be identical; the
 tolerance, 1 micrometre, is there so that a legitimate last-bit difference
 would not fail the check, while any real difference in the method would.
+
+Building layers (buildings.gpkg) are matched by building_id: the same
+buildings, geometries, classes and pixel counts, and the same layer metadata;
+figures may differ by BUILDING_RTOL, relative, which allows for the order in
+which sums are taken. Each case must have at least MIN_BUILDINGS affected
+buildings in every class. The class tables (buildings_by_class.csv) must agree
+to the cent and the square centimetre, as written.
 """
 
+import csv
 import sys
 from pathlib import Path
 
 import numpy as np
+import pyogrio
+import pyogrio.raw
 import rasterio
 
 TRANSFORM_TOLERANCE_DEG = 1e-12
 DEPTH_TOLERANCE_M = 1e-6
+BUILDING_RTOL = 1e-9
+MIN_BUILDINGS = 5
+TEXT_FIELDS = ("building_id", "class", "class_source")
+COUNT_FIELDS = ("pixels", "flooded_pixels")
 
 
 def is_nan(value):
@@ -64,6 +78,62 @@ def differences(python_file, julia_file):
         return found, set(np.unique(pixels_a).tolist())
 
 
+def read_layer(path):
+    meta, _, geometry, data = pyogrio.raw.read(str(path), layer="buildings")
+    fields = dict(zip(meta["fields"], data))
+    rows = {}
+    for i, ident in enumerate(fields["building_id"]):
+        rows[ident] = {name: values[i] for name, values in fields.items()}
+        rows[ident]["geometry"] = bytes(geometry[i])
+    info = pyogrio.read_info(str(path), layer="buildings")
+    return rows, info["layer_metadata"], info["crs"]
+
+
+def building_differences(python_file, julia_file):
+    a, meta_a, crs_a = read_layer(python_file)
+    b, meta_b, crs_b = read_layer(julia_file)
+    found = []
+    if meta_a != meta_b:
+        found.append(f"layer metadata: {meta_a} != {meta_b}")
+    if crs_a != crs_b:
+        found.append(f"crs: {crs_a} != {crs_b}")
+    for ident in sorted(a.keys() ^ b.keys()):
+        found.append(f"building {ident} in one output only")
+    worst = 0.0
+    for ident in sorted(a.keys() & b.keys()):
+        ra, rb = a[ident], b[ident]
+        for name in ra:
+            va, vb = ra[name], rb[name]
+            if name in TEXT_FIELDS + COUNT_FIELDS + ("geometry",):
+                if va != vb:
+                    found.append(f"building {ident} {name}: {va!r} != {vb!r}")
+            else:
+                scale = max(abs(va), abs(vb), 1e-300)
+                worst = max(worst, abs(va - vb) / scale)
+    if not worst <= BUILDING_RTOL:
+        found.append(f"building figures differ by up to {worst:g}, relative")
+    for name in ("residential", "commercial", "industrial", "none"):
+        n = sum(r["class"] == name for r in a.values())
+        if n < MIN_BUILDINGS:
+            found.append(f"only {n} affected {name} buildings: too few to test")
+    return found
+
+
+def table_differences(python_file, julia_file):
+    def read(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            return list(csv.reader(f))
+    a, b = read(python_file), read(julia_file)
+    if len(a) != len(b) or a[0] != b[0]:
+        return [f"layout differs: {a[0]} != {b[0]}"]
+    found = []
+    for ra, rb in zip(a[1:], b[1:]):
+        if ra[:2] != rb[:2] or any(abs(float(x) - float(y)) > 0.0100001
+                                   for x, y in zip(ra[2:], rb[2:])):
+            found.append(f"{ra} != {rb}")
+    return found
+
+
 def main(python_dir, julia_dir):
     python_dir, julia_dir = Path(python_dir), Path(julia_dir)
     files = {d: {p.relative_to(d) for p in d.rglob("*.tif")}
@@ -83,6 +153,18 @@ def main(python_dir, julia_dir):
             classes.setdefault(name.parent, set()).update(seen)
         failed = failed or bool(found)
         print(f"{'FAIL' if found else 'ok  '} {name} {'; '.join(found)}".rstrip())
+
+    for pattern, compare in (("buildings.gpkg", building_differences),
+                             ("buildings_by_class.csv", table_differences)):
+        names = {d: {p.relative_to(d) for p in d.rglob(pattern)}
+                 for d in (python_dir, julia_dir)}
+        for name in sorted(names[python_dir] ^ names[julia_dir]):
+            print(f"FAIL {name}: written by one implementation only")
+            failed = True
+        for name in sorted(names[python_dir] & names[julia_dir]):
+            found = compare(python_dir / name, julia_dir / name)
+            failed = failed or bool(found)
+            print(f"{'FAIL' if found else 'ok  '} {name} {'; '.join(found)}".rstrip())
 
     # An all-dry result would match trivially.
     for case, seen in classes.items():
