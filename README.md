@@ -349,12 +349,12 @@ latitude-dependent longitude scale.
 |---|---|---|---|---|
 | Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.41 m × 0.54 m (native 50 cm) | **1.296 km²** | 2.811 km² | 4.108 km² |
 | Espinho, same box | 1.64 m × 2.18 m (`downsample=4`) | **1.298 km²** | 2.812 km² | 4.110 km² |
-| Caminha→Aveiro `(-8.90, 40.55, -8.60, 41.87)`, 18 tiles | 1.53 m × 2.03 m (`downsample=4`) | **45.414 km²** | 234.185 km² | 279.598 km² |
+| Caminha→Aveiro `(-8.90, 40.55, -8.60, 41.87)`, 18 tiles | 1.53 m × 2.03 m (`downsample=4`) | **68.963 km²** | 199.857 km² | 268.820 km² |
 
-The Espinho rows use the 53 DGT tiles available in December 2026. The
-Caminha→Aveiro row comes from an earlier download with fewer tiles and has not
-been recomputed since. Baseline water and gross depend on how much open sea the
-tiles cover, so compare them only between runs on the same tiles.
+All rows use the DGT tiles available in December 2026: 53 for Espinho and 2,057
+for Caminha→Aveiro. Earlier figures came from downloads with fewer tiles, so they
+cannot be compared with these. Baseline water and gross also depend on how much
+open sea the tiles cover, so compare them only between runs on the same tiles.
 
 Python and Julia agree throughout. For Espinho they produce **pixel-identical**
 output: the same 210,799,982-pixel raster, the same transform and CRS, and the
@@ -367,11 +367,11 @@ against 1,296,382 m², 0.09%), which is why the regional run uses it.
 
 **Tiled total, corrected for overlap.** Tiles are padded by 500 m on each
 interior side, so neighbours share a strip twice that wide. Summing the padded
-tiles gives 48.237 km² net and 305.233 km² gross — an over-count of 6.2% and
-9.2% respectively. The figures in the table are computed from tiles cropped to
+tiles gives 75.194 km² net and 295.398 km² gross — an over-count of 9.0% and
+9.9% respectively. The figures in the table are computed from tiles cropped to
 their non-overlapping cores, so every pixel is counted exactly once.
 
-Six of the eighteen tiles report 0.000 km²: they lie wholly outside the DGT
+Four of the eighteen tiles report 0.000 km²: they lie wholly outside the DGT
 coverage strip (open Atlantic or inland), not in error. See
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).
 
@@ -381,7 +381,7 @@ coverage strip (open Atlantic or inland), not in error. See
 > overlapping tiles. They counted the Atlantic and the Ria de Aveiro as flooded
 > and double-counted the tile overlaps, so they are not land at risk and should
 > not be cited. The land-at-risk figure for Caminha→Aveiro under the same
-> scenario is **45.414 km²**, eight times smaller.
+> scenario is **68.963 km²** with the December 2026 tiles, about a fifth as much.
 
 The net figure can depend on resolution, since a finer grid resolves narrow
 channels and small low-lying parcels that a coarser one misses. At Espinho the
@@ -453,13 +453,13 @@ Raise `downsample`, or split the region into tiles, or use smaller tiles.
 
 The flooded extent has straight, stair-stepped edges offshore and the occasional rectangular hole. These are **the limit of DEM coverage, not a NoData-handling bug**.
 
-The DGT tiles are 1 km squares and the mosaic covers only a coastal strip, so the data simply stops offshore on the tile grid; a few individual tiles are also absent from the download. Outside coverage the VRT returns NoData, which is mapped to 9999 m and therefore never floods — correct behaviour, with an artificial-looking straight edge where the flooded sea meets the uncovered sea.
+The DGT tiles are 1 km squares and the mosaic covers only a coastal strip, so the data simply stops offshore on the tile grid; individual tiles can also be missing from a download. Outside coverage the VRT returns NoData, which is mapped to 9999 m and therefore never floods — correct behaviour, with an artificial-looking straight edge where the flooded sea meets the uncovered sea.
 
-Run `uv run coastal-flood coverage --config scenarios/caminha_aveiro.toml --mosaic portugal_coast_mosaic.vrt` to print the tile footprint and a breakdown of what the flood perimeter borders on. Over the Caminha→Aveiro region it reports 819 DGT tiles present out of the 3450 that would fill the bounding rectangle (23.7%), exactly two missing tiles enclosed by coverage (grid cells 144513 and 142541), and a gross flood perimeter of which **19.2% abuts NoData** and 80.8% abuts dry land. The NoData share is the straight offshore edge; the rest is real shoreline.
+Run `uv run coastal-flood coverage --config scenarios/caminha_aveiro.toml --mosaic portugal_coast_mosaic.vrt` to print the tile footprint and a breakdown of what the flood perimeter borders on. With the December 2026 tiles, over the Caminha→Aveiro region it reports 2,057 DGT tiles present out of the 3,675 that would fill the bounding rectangle (56.0%), no missing tiles enclosed by coverage, and a gross flood perimeter of which **11.0% abuts NoData** and 89.0% abuts dry land. The NoData share is the straight offshore edge; the rest is real shoreline.
 
 The fix, if the edges matter for your map, is to download the missing DGT tiles or to clip the output to a coastline polygon.
 
-The same coverage limit is why water is seeded from the edge of coverage and not only from the edge of the window: the mosaic is a diagonal strip, so for most of the region the sea lies *inside* the window and simply stops where the survey stops. Seeding only from the window border found 0.3% of the region connected; seeding from the coverage boundary as well finds 8.3%.
+The same coverage limit is why water is seeded from the edge of coverage and not only from the edge of the window: the mosaic is a diagonal strip, so for most of the region the sea lies *inside* the window and simply stops where the survey stops. With an earlier, smaller download, seeding only from the window border found 0.3% of the region connected, and seeding from the coverage boundary as well found 8.3%.
 
 ### Flooded area looks far too large
 Check which figure you are reading. `flooded_area_gross_km2` includes the sea and the estuaries. The land-at-risk figure is `flooded_area_new_km2`.
