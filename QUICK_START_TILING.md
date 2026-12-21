@@ -80,7 +80,7 @@ At `downsample=4` (~2 m from the 50 cm VRT):
 |-------------|-----------|-----------------|-------------|------------|
 | 50 km coast | 0.15° | ~6 tiles | ~1 GB | ~6 min |
 | 100 km coast | 0.15° | ~12 tiles | ~1 GB | ~12 min |
-| 150 km coast | 0.15° | 18 tiles | ~1 GB | ~17 min |
+| 150 km coast | 0.15° | 18 tiles (30 for Caminha→Aveiro, 0.4° wide) | ~1 GB | ~17 min |
 | 200 km coast | 0.15° | ~24 tiles | ~1 GB | ~25 min |
 
 The times roughly double, because every tile is first read once to follow the
@@ -94,7 +94,7 @@ Bounding boxes for the `bounds` setting:
 
 ```julia
 # Northern Portugal Coast (Caminha to Aveiro) - ~150 km
-caminha_to_aveiro = (-8.90, 40.55, -8.60, 41.87)
+caminha_to_aveiro = (-8.90, 40.45, -8.50, 41.87)
 
 # Central Coast (Aveiro to Figueira da Foz) - ~70 km
 aveiro_to_figueira = (-8.90, 40.10, -8.75, 40.70)

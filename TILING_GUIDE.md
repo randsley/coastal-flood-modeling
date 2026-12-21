@@ -19,11 +19,11 @@ Use tiling when your region meets any of these criteria:
 
 ```julia
 # Single region (NOT RECOMMENDED - too large!)
-large_bounds = (-8.90, 40.55, -8.60, 41.87)  # Will cause memory issues
+large_bounds = (-8.90, 40.45, -8.50, 41.87)  # Will cause memory issues
 
 # Tiled approach (RECOMMENDED)
 tiles = create_tiles(large_bounds, 0.15, overlap=0.005)
-# Results in ~12 tiles of manageable size
+# Results in 30 tiles of manageable size
 ```
 
 ## Tile Size Recommendations
@@ -81,7 +81,7 @@ For 50cm DEM data with coastal flooding, **0.005°** (500m) is optimal:
 using CoastalFlood
 
 # Define large region
-bounds = (-8.90, 40.55, -8.60, 41.87)  # Caminha to Aveiro
+bounds = (-8.90, 40.45, -8.50, 41.87)  # Caminha to Aveiro
 
 # Create tiles
 tiles = create_tiles(bounds, 0.15, overlap=0.005)
@@ -215,8 +215,8 @@ Use the `totals` returned by `process_tiles`:
 
 ```julia
 # Full workflow
-bounds = (-8.90, 40.55, -8.60, 41.87)  # 150 km coastline
-tiles = create_tiles(bounds, 0.15, overlap=0.005)  # ~12 tiles
+bounds = (-8.90, 40.45, -8.50, 41.87)  # 150 km coastline
+tiles = create_tiles(bounds, 0.15, overlap=0.005)  # 30 tiles
 
 results, totals = process_tiles(
     "portugal_coast_wgs84.vrt",
