@@ -3,8 +3,8 @@
 
 dem = "../portugal_coast_wgs84.vrt"
 output = "../output/caminha_aveiro"
-bounds = [-8.90, 40.55, -8.60, 41.87]
-downsample = 4       # ~2 m; at 50 cm the region is 1.8e10 pixels
+bounds = [-8.90, 40.45, -8.42, 41.87]
+downsample = 4       # ~2 m; at 50 cm the region is 3.2e10 pixels
 
 [scenario]
 tide_zh = 3.8
