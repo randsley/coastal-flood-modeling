@@ -1,5 +1,7 @@
-"""Write the synthetic DEMs of the parity check to parity/dems/."""
+"""Write the synthetic DEMs and buildings of the parity check to parity/dems/."""
 
+import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -55,6 +57,61 @@ def rough():
     return dem.astype(np.float32)
 
 
+def buildings():
+    """
+    Random buildings over the rough DEM, as a GeoJSON FeatureCollection.
+
+    Rotated boxes of 0.3 to 12 pixels, some with a hole, some in two parts, and
+    tags covering every class. Coordinates are rounded to 1e-7 degrees, as in
+    OSM, which puts some vertices exactly on rows of pixel centres; the
+    "aligned" buildings do so on purpose.
+    """
+    rng = np.random.default_rng(20261221)
+    tag_choices = [
+        {"building": "house"}, {"building": "apartments"}, {"building": "yes"},
+        {"building": "yes", "shop": "bakery"}, {"building": "yes", "amenity": "cafe"},
+        {"building": "retail"}, {"building": "warehouse"}, {"building": "shed"},
+        {"building": "yes", "craft": "carpenter"}, {"building": "roof"},
+        {"building": "school"}, {"building": "no"},
+    ]
+
+    def lonlat(col, row):
+        return [round(-8.70 + col * PIXEL_DEG, 7), round(41.00 - row * PIXEL_DEG, 7)]
+
+    def box(col, row, w, h, angle):
+        c, s = math.cos(angle), math.sin(angle)
+        corners = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+        ring = [lonlat(col + x * c - y * s, row + x * s + y * c) for x, y in corners]
+        return ring + [ring[0]]
+
+    features = []
+    for i in range(600):
+        col, row = rng.uniform(-5, 405), rng.uniform(-5, 305)
+        w, h = rng.uniform(0.3, 12), rng.uniform(0.3, 12)
+        angle = rng.uniform(0, math.pi)
+        rings = [box(col, row, w, h, angle)]
+        if w > 4 and h > 4 and rng.random() < 0.3:
+            rings.append(box(col, row, w / 3, h / 3, angle))
+        geometry = {"type": "Polygon", "coordinates": rings}
+        if rng.random() < 0.1:
+            other = box(col + w + 2, row, w / 2, h / 2, angle)
+            geometry = {"type": "MultiPolygon", "coordinates": [rings, [other]]}
+        tags = tag_choices[int(rng.integers(len(tag_choices)))]
+        features.append({"type": "Feature", "properties": {"id": f"b{i}", **tags},
+                         "geometry": geometry})
+    for i in range(40):
+        # Axis-aligned, with edges on pixel-centre rows and columns.
+        col, row = int(rng.integers(30, 380)), int(rng.integers(10, 290))
+        w, h = int(rng.integers(1, 8)), int(rng.integers(1, 8))
+        ring = [lonlat(col + 0.5, row + 0.5), lonlat(col + w + 0.5, row + 0.5),
+                lonlat(col + w + 0.5, row + h + 0.5), lonlat(col + 0.5, row + h + 0.5)]
+        features.append({"type": "Feature",
+                         "properties": {"id": f"aligned{i}", "building": "house"},
+                         "geometry": {"type": "Polygon",
+                                      "coordinates": [ring + [ring[0]]]}})
+    return {"type": "FeatureCollection", "features": features}
+
+
 def write(path, dem):
     with rasterio.open(
         path, 'w', driver='GTiff', height=dem.shape[0], width=dem.shape[1],
@@ -69,3 +126,5 @@ if __name__ == "__main__":
     out.mkdir(exist_ok=True)
     write(out / "layout.tif", layout())
     write(out / "rough.tif", rough())
+    (out / "rough_buildings.geojson").write_text(json.dumps(buildings()),
+                                                 encoding="utf-8")

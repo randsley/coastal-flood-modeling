@@ -18,3 +18,6 @@ tide_zh = 3.8
 size = 0.013
 overlap = 0.002
 global_seed_downsample = 4
+
+[exposure]
+buildings = "../dems/rough_buildings.geojson"

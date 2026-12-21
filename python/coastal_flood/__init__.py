@@ -18,6 +18,19 @@ from .depth import (
     depth_statistics,
     static_depth,
 )
+from .exposure import (
+    CLASSES,
+    DAMAGE_CLASSES,
+    PRICE_FACTOR,
+    PRICE_YEAR,
+    assess_buildings,
+    building_class,
+    damage_fraction,
+    max_damage_eur_m2,
+    read_buildings,
+    save_buildings_gpkg,
+    save_class_table,
+)
 from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .run import run_config
@@ -39,6 +52,9 @@ from .tiling import (
 )
 
 __all__ = [
+    "CLASSES", "DAMAGE_CLASSES", "PRICE_FACTOR", "PRICE_YEAR", "assess_buildings",
+    "building_class", "damage_fraction", "max_damage_eur_m2", "read_buildings",
+    "save_buildings_gpkg", "save_class_table",
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
     "DEPTH_BAND_LABELS", "GlobalSeedMask", "depth_band_index", "depth_statistics",
     "save_depth_geotiff", "static_depth",

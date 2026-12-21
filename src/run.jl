@@ -10,7 +10,9 @@ A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
 `[tiles]` table, each tile gives `tile_NNN.tif`, `tile_NNN_depth.tif` and
 `tile_NNN.html`, plus `tile_index.html` and the mosaics `merged.vrt` and
 `merged_depth.vrt`. The depth files are left out when the file sets
-`depth = false`.
+`depth = false`. With an `[exposure]` table, `buildings.gpkg` and
+`buildings_by_class.csv` follow, and the returned `Dict` gains an `"exposure"`
+summary.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -42,6 +44,7 @@ function run_config(path::AbstractString; output=nothing)
             save_depth_geotiff(depth, geotransform, metadata, joinpath(dir, "depth.tif"))
         config.html_maps &&
             save_html_map(mask, metadata, joinpath(dir, "flood.html"); depth=depth)
+        run_exposure(config, joinpath(dir, "depth.tif"), dir, metadata)
         return metadata
     end
 
@@ -61,7 +64,22 @@ function run_config(path::AbstractString; output=nothing)
         merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0'))_depth.tif")
                             for t in tiles], joinpath(dir, "merged_depth.vrt"))
     end
+    run_exposure(config, joinpath(dir, "merged_depth.vrt"), dir, totals)
     return totals
+end
+
+
+# Assess the buildings of an [exposure] table against the depth raster.
+function run_exposure(config::Config, depth_path, dir, result::Dict)
+    config.buildings === nothing && return
+    records, summary = assess_buildings(depth_path, config.buildings;
+                                        layer=config.buildings_layer)
+    wkt = ArchGDAL.read(ArchGDAL.getproj, depth_path)
+    save_buildings_gpkg(records, wkt, joinpath(dir, "buildings.gpkg"))
+    save_class_table(summary, joinpath(dir, "buildings_by_class.csv"))
+    print_exposure_summary(summary)
+    result["exposure"] = summary
+    return
 end
 
 

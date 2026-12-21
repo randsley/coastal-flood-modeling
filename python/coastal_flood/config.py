@@ -11,6 +11,7 @@ KEYS = {
     "scenario": {"tide_zh", "surge", "slr", "datum_offset"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
     "tiles": {"size", "overlap", "global_seed_downsample"},
+    "exposure": {"buildings", "layer"},
 }
 
 
@@ -36,6 +37,8 @@ class Config:
     tile_size: float | None = None
     overlap: float = 0.005
     global_seed_downsample: int | None = 16
+    buildings: Path | None = None
+    buildings_layer: str | None = None
 
 
 def load_config(path):
@@ -66,6 +69,9 @@ def load_config(path):
         return tables[name][key]
 
     top, baseline, tiles = tables[""], tables["baseline"], tables["tiles"]
+    exposure = tables["exposure"]
+    if exposure and not top.get("depth", True):
+        raise ValueError(f"{path}: [exposure] needs depth = true")
     bounds = tuple(float(v) for v in required("", "bounds"))
     if len(bounds) != 4 or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise ValueError(f"{path}: bounds must be "
@@ -95,4 +101,7 @@ def load_config(path):
         tile_size=float(required("tiles", "size")) if tiles else None,
         overlap=float(tiles.get("overlap", 0.005)),
         global_seed_downsample=seed,
+        buildings=(path.parent / required("exposure", "buildings")
+                   if exposure else None),
+        buildings_layer=exposure.get("layer"),
     )

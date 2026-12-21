@@ -14,3 +14,6 @@ datum_offset = 2.0
 
 [baseline]
 tide_zh = 3.8
+
+[exposure]
+buildings = "../dems/rough_buildings.geojson"

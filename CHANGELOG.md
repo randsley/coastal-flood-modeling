@@ -41,6 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Buildings and damage.** An `[exposure]` table in a scenario file names a
+  building layer (normally an OpenStreetMap extract). Each building gets the
+  depth pixels whose centres fall inside it, a class from its OSM tags, its
+  flooded share, maximum and mean depth, and a damage estimate from the JRC
+  European depth-damage curves with the JRC maximum-damage values for Portugal
+  (Huizinga et al. 2017), brought from 2010 to 2025 prices with INE's
+  construction cost index for new housing. Runs write `buildings.gpkg` and
+  `buildings_by_class.csv`. New functions: `assess_buildings`,
+  `read_buildings`, `building_class`, `damage_fraction`, `max_damage_eur_m2`,
+  `save_buildings_gpkg`, `save_class_table`. Python now depends on `pyogrio`,
+  which reads and writes the vector files with its own GDAL. The parity check
+  covers 640 random buildings, matched by ID.
 - **Flood depth.** On newly inundated land the depth is the scenario water
   level minus the ground. Runs write it as `depth.tif` (float32, NaN elsewhere),
   or `tile_NNN_depth.tif` and `merged_depth.vrt` for tiled runs, and report the

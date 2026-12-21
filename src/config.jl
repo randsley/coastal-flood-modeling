@@ -7,6 +7,7 @@ const CONFIG_KEYS = Dict(
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
     "tiles" => ["size", "overlap", "global_seed_downsample"],
+    "exposure" => ["buildings", "layer"],
 )
 
 
@@ -34,6 +35,8 @@ struct Config
     tile_size::Union{Nothing,Float64}
     overlap::Float64
     global_seed_downsample::Union{Nothing,Int}
+    buildings::Union{Nothing,String}
+    buildings_layer::Union{Nothing,String}
 end
 
 
@@ -72,6 +75,9 @@ function load_config(path::AbstractString)
     end
 
     top, baseline, tiles = tables[""], tables["baseline"], tables["tiles"]
+    exposure = tables["exposure"]
+    isempty(exposure) || get(top, "depth", true) ||
+        throw(ArgumentError("$path: [exposure] needs depth = true"))
     water_mask = get(baseline, "water_mask", nothing)
     # 0 switches the coarse pass off.
     seed = get(tiles, "global_seed_downsample", 16)
@@ -95,5 +101,7 @@ function load_config(path::AbstractString)
         isempty(tiles) ? nothing : required("tiles", "size"),
         get(tiles, "overlap", 0.005),
         seed == 0 ? nothing : seed,
+        isempty(exposure) ? nothing : joinpath(folder, required("exposure", "buildings")),
+        get(exposure, "layer", nothing),
     )
 end
