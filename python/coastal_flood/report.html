@@ -10,7 +10,7 @@
 body { margin: 0; background: #e4e7ea; color: #1b2733;
        font: 9.4pt/1.38 "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.page { width: 210mm; height: 297mm; margin: 6mm auto; padding: 13mm 14mm 10mm;
+.page { width: 210mm; height: 297mm; margin: 6mm auto; padding: 10mm 14mm 8mm;
         background: #fff; display: flex; flex-direction: column; overflow: hidden; }
 @media print { body { background: none; } .page { margin: 0; break-after: page; }
                .page:last-of-type { break-after: auto; } }
@@ -89,6 +89,8 @@ const TEXT = {
       'Não inclui ondas, galgamentos, caudal dos rios, chuva nem erosão.',
       'Terrenos baixos que hoje comportas ou bombas mantêm secos podem estar contados como água já '
         + 'existente e, assim, faltar na área nova.',
+      'Os totais são da região modelada, que junto ao Minho pode incluir uma faixa de Espanha. Aí não são '
+        + 'contados residentes.',
       d.completeness && `Os edifícios vêm do OpenStreetMap, que tem ${d.completeness} dos edifícios dos `
         + 'Censos nesta região. Edifícios em falta não são contados.',
       d.people && 'Os residentes são estimativas, repartidas pelas habitações de cada subsecção dos Censos 2021 '
@@ -135,6 +137,8 @@ const TEXT = {
       'Waves, overtopping, river flow, rain and erosion are not included.',
       'Low land that sluices or pumps keep dry today may be counted as existing water, and so be '
         + 'missing from the new area.',
+      'Totals are for the modelled region, which along the Minho can include a strip of Spain. No residents '
+        + 'are counted there.',
       d.completeness && `Buildings come from OpenStreetMap, which has ${d.completeness} of the census's `
         + 'buildings in this region. Missing buildings are not counted.',
       d.people && 'Residents are estimates, shared among the homes of each 2021 census subsection and '
