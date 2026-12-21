@@ -360,7 +360,7 @@ def test_tiled_total_matches_single_pass():
 
         # The pond straddles tile boundaries. Seeding from every tile border
         # would flood it; the coarse global pass must keep it dry.
-        for mask_core, _, _ in results:
+        for mask_core, _, _, _ in results:
             assert mask_core is not None
         assert totals["pixels_baseline"] == single["pixels_baseline"], (
             "a closed basin cut by a tile edge must not be flooded from that "
@@ -414,7 +414,7 @@ def test_tiles_reproduce_single_pass_pixel_for_pixel():
 
             mosaic = np.zeros_like(single)
             covered = np.zeros(single.shape, dtype=int)
-            for mask_core, meta_core, _ in results:
+            for mask_core, _, meta_core, _ in results:
                 gt = meta_core["transform"]
                 col = (gt.c - transform.c) / transform.a
                 row = (gt.f - transform.f) / transform.e

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from .config import load_config
-from .output import save_flood_geotiff, save_html_map
+from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .simulation import run_simulation_on_vrt
 from .tiling import create_index_map, create_tiles, merge_tiles_to_vrt, process_tiles
 
@@ -12,9 +12,10 @@ def run_config(path, output=None):
     """
     Run a scenario file and write its outputs.
 
-    A single region gives flood.tif and flood.html. With a [tiles] table, each
-    tile gives tile_NNN.tif and tile_NNN.html, plus tile_index.html and the
-    mosaic merged.vrt.
+    A single region gives flood.tif, depth.tif and flood.html. With a [tiles]
+    table, each tile gives tile_NNN.tif, tile_NNN_depth.tif and tile_NNN.html,
+    plus tile_index.html and the mosaics merged.vrt and merged_depth.vrt. The
+    depth files are left out when the file sets depth = false.
 
     Parameters
     ----------
@@ -47,11 +48,18 @@ def run_config(path, output=None):
     )
 
     if config.tile_size is None:
-        mask, transform, metadata = run_simulation_on_vrt(
-            config.dem, *levels, config.bounds, **options)
+        result = run_simulation_on_vrt(
+            config.dem, *levels, config.bounds, return_depth=config.depth,
+            **options)
+        if config.depth:
+            mask, depth, transform, metadata = result
+        else:
+            (mask, transform, metadata), depth = result, None
         save_flood_geotiff(mask, transform, metadata, output / "flood.tif")
+        if depth is not None:
+            save_depth_geotiff(depth, transform, metadata, output / "depth.tif")
         if config.html_maps:
-            save_html_map(mask, metadata, output / "flood.html")
+            save_html_map(mask, metadata, output / "flood.html", depth=depth)
         return metadata
 
     tiles = create_tiles(config.bounds, config.tile_size, overlap=config.overlap)
@@ -59,10 +67,15 @@ def run_config(path, output=None):
     results, totals = process_tiles(
         config.dem, tiles, *levels, output_dir=output,
         save_individual_maps=config.html_maps,
-        global_seed_downsample=config.global_seed_downsample, **options)
+        global_seed_downsample=config.global_seed_downsample,
+        depth=config.depth, **options)
     if totals["tiles_failed"]:
         raise RuntimeError(f"{totals['tiles_failed']} of {len(tiles)} tiles "
                            "failed; the totals are incomplete")
     merge_tiles_to_vrt([output / f"tile_{tile.index:03d}.tif" for tile in tiles],
                        output / "merged.vrt")
+    if config.depth:
+        merge_tiles_to_vrt(
+            [output / f"tile_{tile.index:03d}_depth.tif" for tile in tiles],
+            output / "merged_depth.vrt")
     return totals

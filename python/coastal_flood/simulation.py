@@ -16,6 +16,7 @@ import numpy as np
 from rasterio.features import rasterize
 
 from .dem import pixel_dimensions_m, read_dem_window
+from .depth import depth_statistics, static_depth
 from .flood import connected_flood
 
 CLASS_DRY = 0
@@ -224,6 +225,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                           water_polygon_is_land=False,
                           downsample=1,
                           global_seed=None,
+                          return_depth=False,
                           verbose=True):
     """
     Run a coastal flood simulation and separate new inundation from water that
@@ -271,6 +273,9 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         may let water in. Pass this when `bounds` is a tile of a larger region;
         without it the tile's artificial edges flood closed basins they cut
         through. `process_tiles` builds and passes it for you.
+    return_depth : bool, optional
+        Also return the static flood depth over newly inundated land (see
+        `static_depth`), and add its statistics to the metadata.
     verbose : bool, optional
 
     Returns
@@ -281,6 +286,10 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     metadata : dict
         Includes `flooded_area_new_km2` (headline), `flooded_area_gross_km2`
         and `baseline_area_km2`.
+
+    With ``return_depth=True`` the result is
+    ``(flood_mask, depth, transform, metadata)``, where `depth` is a float32
+    array in metres with NaN where nothing new floods.
 
     Example
     -------
@@ -382,9 +391,15 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "transform": transform,
     })
 
+    if return_depth:
+        depth = static_depth(dem, flood_threshold, flood_mask)
+        metadata.update(depth_statistics(depth, transform, bounds_read))
+
     if verbose:
         print_summary(metadata)
 
+    if return_depth:
+        return flood_mask, depth, transform, metadata
     return flood_mask, transform, metadata
 
 
@@ -400,3 +415,16 @@ def print_summary(metadata, indent=""):
           f"{metadata['baseline_area_km2']:.3f} km²")
     print(f"{indent}  gross below water level (net + baseline): "
           f"{metadata['flooded_area_gross_km2']:.3f} km²")
+    if "depth_band_km2" in metadata:
+        print_depth_summary(metadata, indent)
+
+
+def print_depth_summary(metadata, indent=""):
+    """Print the depth figures of newly inundated land."""
+    from .depth import DEPTH_BAND_LABELS
+
+    print(f"{indent}DEPTH over newly inundated land (static, an upper bound): "
+          f"mean {metadata['depth_mean_m']:.2f} m, "
+          f"max {metadata['depth_max_m']:.2f} m")
+    for label, km2 in zip(DEPTH_BAND_LABELS, metadata["depth_band_km2"]):
+        print(f"{indent}  {label:>8}: {km2:.3f} km²")

@@ -3,7 +3,7 @@
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 const CONFIG_KEYS = Dict(
-    "" => ["dem", "bounds", "output", "html_maps", "downsample"],
+    "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample"],
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
     "tiles" => ["size", "overlap", "global_seed_downsample"],
@@ -20,6 +20,7 @@ struct Config
     bounds::NTuple{4,Float64}
     output::String
     html_maps::Bool
+    depth::Bool
     downsample::Int
     tide_zh::Float64
     surge::Float64
@@ -80,6 +81,7 @@ function load_config(path::AbstractString)
         Tuple(bounds),
         joinpath(folder, required("", "output")),
         get(top, "html_maps", true),
+        get(top, "depth", true),
         get(top, "downsample", 1),
         required("scenario", "tide_zh"),
         required("scenario", "surge"),

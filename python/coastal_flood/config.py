@@ -7,7 +7,7 @@ from pathlib import Path
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 KEYS = {
-    "": {"dem", "bounds", "output", "html_maps", "downsample"},
+    "": {"dem", "bounds", "output", "html_maps", "depth", "downsample"},
     "scenario": {"tide_zh", "surge", "slr", "datum_offset"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
     "tiles": {"size", "overlap", "global_seed_downsample"},
@@ -26,6 +26,7 @@ class Config:
     slr: float
     datum_offset: float
     html_maps: bool = True
+    depth: bool = True
     downsample: int = 1
     baseline_tide_zh: float | None = None
     baseline_surge: float = 0.0
@@ -84,6 +85,7 @@ def load_config(path):
         slr=float(required("scenario", "slr")),
         datum_offset=float(required("scenario", "datum_offset")),
         html_maps=bool(top.get("html_maps", True)),
+        depth=bool(top.get("depth", True)),
         downsample=int(top.get("downsample", 1)),
         baseline_tide_zh=None if tide is None else float(tide),
         baseline_surge=float(baseline.get("surge", 0.0)),

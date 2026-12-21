@@ -6,9 +6,11 @@
 Run the scenario file at `path` and write its outputs to `output`, or to the
 directory the file names.
 
-A single region gives `flood.tif` and `flood.html`. With a `[tiles]` table, each
-tile gives `tile_NNN.tif` and `tile_NNN.html`, plus `tile_index.html` and the
-mosaic `merged.vrt`.
+A single region gives `flood.tif`, `depth.tif` and `flood.html`. With a
+`[tiles]` table, each tile gives `tile_NNN.tif`, `tile_NNN_depth.tif` and
+`tile_NNN.html`, plus `tile_index.html` and the mosaics `merged.vrt` and
+`merged_depth.vrt`. The depth files are left out when the file sets
+`depth = false`.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -31,10 +33,15 @@ function run_config(path::AbstractString; output=nothing)
     )
 
     if config.tile_size === nothing
-        mask, geotransform, metadata = run_simulation_on_vrt(
-            config.dem, levels..., config.bounds; options...)
+        result = run_simulation_on_vrt(
+            config.dem, levels..., config.bounds; return_depth=config.depth, options...)
+        mask, depth, geotransform, metadata = config.depth ? result :
+            (result[1], nothing, result[2], result[3])
         save_flood_geotiff(mask, geotransform, metadata, joinpath(dir, "flood.tif"))
-        config.html_maps && save_html_map(mask, metadata, joinpath(dir, "flood.html"))
+        depth === nothing ||
+            save_depth_geotiff(depth, geotransform, metadata, joinpath(dir, "depth.tif"))
+        config.html_maps &&
+            save_html_map(mask, metadata, joinpath(dir, "flood.html"); depth=depth)
         return metadata
     end
 
@@ -43,12 +50,17 @@ function run_config(path::AbstractString; output=nothing)
     _, totals = process_tiles(
         config.dem, tiles, levels...; output_dir=dir,
         save_individual_maps=config.html_maps,
-        global_seed_downsample=config.global_seed_downsample, options...)
+        global_seed_downsample=config.global_seed_downsample,
+        depth=config.depth, options...)
     totals["tiles_failed"] == 0 || error(
         "$(totals["tiles_failed"]) of $(length(tiles)) tiles failed; " *
         "the totals are incomplete")
     merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0')).tif")
                         for t in tiles], joinpath(dir, "merged.vrt"))
+    if config.depth
+        merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0'))_depth.tif")
+                            for t in tiles], joinpath(dir, "merged_depth.vrt"))
+    end
     return totals
 end
 

@@ -11,8 +11,15 @@ are indexed (row, col) = (latitude, longitude), there (longitude, latitude).
 
 from .config import Config, load_config
 from .dem import crop_to_core, pixel_dimensions_m, read_dem_window
+from .depth import (
+    DEPTH_BAND_EDGES_M,
+    DEPTH_BAND_LABELS,
+    depth_band_index,
+    depth_statistics,
+    static_depth,
+)
 from .flood import GlobalSeedMask, build_global_seed_mask, connected_flood
-from .output import save_flood_geotiff, save_html_map
+from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
 from .run import run_config
 from .simulation import (
     CLASS_BASELINE,
@@ -32,7 +39,9 @@ from .tiling import (
 )
 
 __all__ = [
-    "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "GlobalSeedMask",
+    "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
+    "DEPTH_BAND_LABELS", "GlobalSeedMask", "depth_band_index", "depth_statistics",
+    "save_depth_geotiff", "static_depth",
     "Tile", "build_global_seed_mask", "compute_thresholds", "connected_flood",
     "create_index_map", "create_tiles", "crop_to_core", "load_config",
     "merge_tiles_to_vrt", "pixel_dimensions_m", "print_summary",

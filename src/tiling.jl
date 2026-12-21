@@ -114,12 +114,15 @@ but not to the total.
   connectivity pass that stops tile borders from seeding closed basins. Set to
   `nothing` to seed from every tile border, which is faster but over-predicts
   inland flooding.
+- `depth::Bool=true`: also compute the static flood depth, write it as
+  `tile_NNN_depth.tif` and total its hazard bands.
 - any further keywords are forwarded to [`run_simulation_on_vrt`](@ref), e.g.
   `baseline_tide_zh`, `water_mask_path`.
 
 # Returns
-`(results, totals)`. `results` holds `(mask_core, metadata_core, tile)` per
-tile, or `(nothing, nothing, tile)` on failure. `totals` holds the corrected
+`(results, totals)`. `results` holds `(mask_core, depth_core, metadata_core,
+tile)` per tile, with `depth_core` `nothing` when `depth` is false, or
+`(nothing, nothing, nothing, tile)` on failure. `totals` holds the corrected
 regional figures plus `naive_*` figures showing what the uncropped sum would
 have been.
 """
@@ -130,6 +133,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
                        save_individual_maps::Bool=true,
                        downsample::Integer=1,
                        global_seed_downsample=16,
+                       depth::Bool=true,
                        simulation_kwargs...)
 
     mkpath(output_dir)
@@ -176,7 +180,14 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         "tiles_ok" => 0, "tiles_failed" => 0,
         "downsample" => Int(downsample),
         "global_seed_downsample" => global_seed_downsample,
+        "depth" => depth,
     )
+    if depth
+        merge!(totals, Dict{String,Any}(
+            "depth_band_pixels" => zeros(Int, length(DEPTH_BAND_LABELS)),
+            "depth_band_km2" => zeros(length(DEPTH_BAND_LABELS)),
+            "depth_max_m" => 0.0, "depth_mean_m" => 0.0))
+    end
 
     start_time = now()
 
@@ -187,13 +198,16 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         println("  Counted on:  $(round.(tile.core, digits=4))")
 
         try
-            mask, gt, metadata = run_simulation_on_vrt(
+            result = run_simulation_on_vrt(
                 vrt_path, tide_zh, surge, slr, tile.bounds;
                 datum_offset=datum_offset,
                 downsample=downsample,
                 global_seed=global_seed,
+                return_depth=depth,
                 verbose=false,
                 kwargs...)
+            mask, depth_full, gt, metadata = depth ? result :
+                (result[1], nothing, result[2], result[3])
 
             # The padded figures, for the double-counting comparison only.
             totals["naive_new_km2"] += metadata["flooded_area_new_km2"]
@@ -211,13 +225,22 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
             delete!(meta_core, "nodata_pixels")
             meta_core["core_bounds"] = tile.core
             meta_core["padded_bounds"] = tile.bounds
+            depth_core = nothing
+            if depth
+                depth_core, _, _ = crop_to_core(depth_full, gt, tile.core)
+                merge!(meta_core, depth_statistics(depth_core, gt_core, bounds_core))
+            end
 
             tif_file = joinpath(output_dir, "tile_$(lpad(idx, 3, '0')).tif")
             save_flood_geotiff(mask_core, gt_core, meta_core, tif_file)
+            if depth
+                save_depth_geotiff(depth_core, gt_core, meta_core,
+                    joinpath(output_dir, "tile_$(lpad(idx, 3, '0'))_depth.tif"))
+            end
 
             if save_individual_maps
                 html_file = joinpath(output_dir, "tile_$(lpad(idx, 3, '0')).html")
-                save_html_map(mask_core, meta_core, html_file)
+                save_html_map(mask_core, meta_core, html_file; depth=depth_core)
             end
 
             totals["new_km2"] += meta_core["flooded_area_new_km2"]
@@ -226,8 +249,9 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
             totals["pixels_new"] += meta_core["pixels_new"]
             totals["pixels_baseline"] += meta_core["pixels_baseline"]
             totals["tiles_ok"] += 1
+            depth && add_depth!(totals, meta_core)
 
-            push!(results, (mask_core, meta_core, tile))
+            push!(results, (mask_core, depth_core, meta_core, tile))
 
             println("  ✓ Tile $(idx): " *
                     "$(round(meta_core["flooded_area_new_km2"], digits=3)) km² new " *
@@ -240,7 +264,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
                 println()
             end
             totals["tiles_failed"] += 1
-            push!(results, (nothing, nothing, tile))
+            push!(results, (nothing, nothing, nothing, tile))
         end
     end
 
@@ -253,6 +277,7 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
     @printf("NEWLY INUNDATED LAND (total): %.3f km²\n", totals["new_km2"])
     @printf("  baseline water today:       %.3f km²\n", totals["baseline_km2"])
     @printf("  gross below water level:    %.3f km²\n", totals["gross_km2"])
+    depth && print_depth_summary(totals)
     println("Tiles: $(totals["tiles_ok"]) ok, $(totals["tiles_failed"]) failed")
     println("")
     println("Sum over padded tiles (double counts the overlaps, for comparison):")
@@ -267,6 +292,22 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
     println("="^70 * "\n")
 
     return results, totals
+end
+
+
+"Add a tile's depth figures to the regional totals."
+function add_depth!(totals::Dict, meta::Dict)
+    totals["depth_band_pixels"] .+= meta["depth_band_pixels"]
+    totals["depth_band_km2"] .+= meta["depth_band_km2"]
+    totals["depth_max_m"] = max(totals["depth_max_m"], meta["depth_max_m"])
+    # The mean over all pixels: each tile weighs by its count of new pixels,
+    # which totals["pixels_new"] already includes.
+    n = meta["pixels_new"]
+    if n > 0
+        totals["depth_mean_m"] += (meta["depth_mean_m"] - totals["depth_mean_m"]) *
+                                  n / totals["pixels_new"]
+    end
+    return totals
 end
 
 

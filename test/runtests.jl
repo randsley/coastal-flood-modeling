@@ -352,7 +352,7 @@ mktempdir() do tmp
 
                 mosaic = zeros(UInt8, size(single))
                 covered = zeros(Int, size(single))
-                for (mask_core, meta_core, _) in results
+                for (mask_core, _, meta_core, _) in results
                     gt = meta_core["geotransform"]
                     x = (gt[1] - gt1[1]) / gt1[2]
                     y = (gt[4] - gt1[4]) / gt1[6]
@@ -400,3 +400,5 @@ mktempdir() do tmp
         end
     end
 end
+
+include("depth.jl")

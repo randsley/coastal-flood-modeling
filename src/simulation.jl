@@ -180,6 +180,9 @@ inflates the figure by an order of magnitude.
 - `global_seed=nothing`: a [`GlobalSeedMask`](@ref) restricting where this
   window's border may let water in. Pass it when `bounds` is a tile of a larger
   region; `process_tiles` builds and passes it for you.
+- `return_depth::Bool=false`: also return the static flood depth over newly
+  inundated land (see [`static_depth`](@ref)), and add its statistics to the
+  metadata.
 - `verbose::Bool=true`
 
 # Returns
@@ -188,6 +191,10 @@ inflates the figure by an order of magnitude.
 `(longitude, latitude)` from the north-west corner, `geotransform` is GDAL's, and
 `metadata` carries `flooded_area_new_km2` (headline), `flooded_area_gross_km2`
 and `baseline_area_km2`.
+
+With `return_depth=true` the result is `(flood_mask, depth, geotransform,
+metadata)`, where `depth` is a `Matrix{Float32}` in metres with NaN where
+nothing new floods.
 
 # Example
 ```julia
@@ -211,6 +218,7 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                water_polygon_is_land::Bool=false,
                                downsample::Integer=1,
                                global_seed=nothing,
+                               return_depth::Bool=false,
                                verbose::Bool=true)
 
     levels = compute_thresholds(tide_zh, surge, slr;
@@ -287,8 +295,14 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     metadata["geotransform"] = window.geotransform
     metadata["crs"] = window.crs
 
-    verbose && print_summary(metadata)
+    if return_depth
+        depth = static_depth(dem, levels.flood_threshold, flood_mask)
+        merge!(metadata, depth_statistics(depth, window.geotransform, window.bounds))
+        verbose && print_summary(metadata)
+        return flood_mask, depth, window.geotransform, metadata
+    end
 
+    verbose && print_summary(metadata)
     return flood_mask, window.geotransform, metadata
 end
 
@@ -309,4 +323,5 @@ function print_summary(metadata::Dict; indent::String="")
             "$(round(metadata["baseline_area_km2"], digits=3)) km²")
     println("$(indent)  gross below water level (net + baseline): " *
             "$(round(metadata["flooded_area_gross_km2"], digits=3)) km²")
+    haskey(metadata, "depth_band_km2") && print_depth_summary(metadata; indent=indent)
 end

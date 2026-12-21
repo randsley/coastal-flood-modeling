@@ -7,7 +7,15 @@ import numpy as np
 import rasterio
 from PIL import Image
 
+from .depth import DEPTH_BAND_LABELS, depth_band_index
 from .simulation import CLASS_BASELINE, CLASS_NEW
+
+# Newly inundated land by hazard band, shallow to deep, and baseline water, as
+# RGBA. The same colours are used in the Julia implementation.
+DEPTH_BAND_RGBA = ((254, 204, 92, 215), (253, 141, 60, 215),
+                   (227, 26, 28, 215), (128, 0, 38, 215))
+NEW_LAND_RGBA = (227, 26, 28, 215)
+BASELINE_RGBA = (0, 90, 200, 110)
 
 
 def save_flood_geotiff(flood_mask, transform, metadata, output_file, compress=True):
@@ -57,15 +65,67 @@ def save_flood_geotiff(flood_mask, transform, metadata, output_file, compress=Tr
     print(f"✓ Saved to: {output_file}")
 
 
-def _flood_overlay_png(flood_mask):
+def save_depth_geotiff(depth, transform, metadata, output_file, compress=True):
+    """
+    Save flood depth over newly inundated land as a float32 GeoTIFF.
+
+    Values are metres of water above the ground; NoData (NaN) is everything
+    else, baseline water included. The depth may come from any source.
+
+    Parameters
+    ----------
+    depth : numpy.ndarray
+        Depth in metres, NaN where there is none.
+    transform : rasterio.Affine
+    metadata : dict
+        Simulation metadata, with the statistics of `depth_statistics`.
+    output_file : str
+    compress : bool, optional
+    """
+    profile = {
+        'driver': 'GTiff',
+        'height': depth.shape[0],
+        'width': depth.shape[1],
+        'count': 1,
+        'dtype': 'float32',
+        'crs': metadata['crs'],
+        'transform': transform,
+        'nodata': float('nan'),
+    }
+    if compress:
+        profile.update(compress='lzw', predictor=3)
+
+    tags = {
+        "DEPTH": "static: the scenario water level held indefinitely, an upper bound",
+        "FLOOD_THRESHOLD_NMM": f"{metadata['flood_threshold']:.3f}",
+        "DEPTH_MAX_M": f"{metadata['depth_max_m']:.3f}",
+        "DEPTH_MEAN_M": f"{metadata['depth_mean_m']:.3f}",
+        "DEPTH_BANDS_M": "0-0.3, 0.3-1, 1-2, >2 (each includes its upper limit)",
+    }
+    for i, km2 in enumerate(metadata["depth_band_km2"], start=1):
+        tags[f"AREA_KM2_BAND_{i}"] = f"{km2:.6f}"
+
+    with rasterio.open(output_file, 'w', **profile) as dst:
+        dst.write(depth.astype(np.float32), 1)
+        dst.update_tags(**tags)
+        dst.set_band_description(1, 'flood depth (m)')
+    print(f"✓ Saved to: {output_file}")
+
+
+def _flood_overlay_png(flood_mask, depth=None):
     """Encode the classified mask as a base64 PNG data URL."""
     height, width = flood_mask.shape
     img_data = np.zeros((height, width, 4), dtype=np.uint8)
 
     # Newly inundated land is the subject of the map, so it gets the strong
-    # colour; baseline water is context.
-    img_data[flood_mask == CLASS_BASELINE] = [0, 90, 200, 110]
-    img_data[flood_mask == CLASS_NEW] = [227, 26, 28, 215]
+    # colours; baseline water is context.
+    img_data[flood_mask == CLASS_BASELINE] = BASELINE_RGBA
+    new = flood_mask == CLASS_NEW
+    if depth is None:
+        img_data[new] = NEW_LAND_RGBA
+    else:
+        bands = depth_band_index(depth[new])
+        img_data[new] = np.asarray(DEPTH_BAND_RGBA, dtype=np.uint8)[bands]
 
     buffer = BytesIO()
     Image.fromarray(img_data).save(buffer, format='PNG')
@@ -73,7 +133,8 @@ def _flood_overlay_png(flood_mask):
             + base64.b64encode(buffer.getvalue()).decode('ascii'))
 
 
-def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12):
+def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
+                  depth=None):
     """
     Write an interactive Leaflet map of the flood classes.
 
@@ -90,6 +151,9 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12):
     map_center : tuple, optional
         (lat, lon); derived from the bounds if omitted.
     zoom : int, optional
+    depth : numpy.ndarray, optional
+        Depth in metres. Colours newly inundated land by hazard band, and the
+        statistics panel then lists the area of each band.
     """
     min_lon, min_lat, max_lon, max_lat = metadata["bounds"]
 
@@ -99,7 +163,27 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12):
     else:
         center_lat, center_lon = map_center
 
-    flood_overlay_url = _flood_overlay_png(flood_mask)
+    flood_overlay_url = _flood_overlay_png(flood_mask, depth)
+
+    def css(rgba):
+        return f"rgba({rgba[0]}, {rgba[1]}, {rgba[2]}, {rgba[3] / 255:.2f})"
+
+    if depth is None:
+        legend_new = (f"'<i style=\"background: {css(NEW_LAND_RGBA)}\"></i> "
+                      "Newly inundated land<br>' +")
+        depth_panel = ""
+    else:
+        legend_new = "'<b>Newly inundated land, depth</b><br>' +\n" + "\n".join(
+            f"                '<i style=\"background: {css(rgba)}\"></i> {label}<br>' +"
+            for rgba, label in zip(DEPTH_BAND_RGBA, DEPTH_BAND_LABELS))
+        rows = "".join(
+            f"{label}: {km2:.3f} km²<br>"
+            for label, km2 in zip(DEPTH_BAND_LABELS, metadata["depth_band_km2"]))
+        depth_panel = (
+            "'<hr>' +\n"
+            f"                '<b>Depth over new land</b> (static, an upper bound): "
+            f"mean {metadata['depth_mean_m']:.2f} m, max {metadata['depth_max_m']:.2f} m<br>' +\n"
+            f"                '{rows}' +")
 
     popup = (f"<b>Newly inundated land</b><br>"
              f"{metadata['flooded_area_new_km2']:.3f} km²")
@@ -204,6 +288,7 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12):
                 '<b>New / baseline pixels:</b> {metadata["pixels_new"]:,} / {metadata["pixels_baseline"]:,}<br>' +
                 '<small>Pixel size: {metadata["pixel_size_m"][0]:.2f}m × {metadata["pixel_size_m"][1]:.2f}m' +
                 ' (downsample {metadata["downsample"]})</small>' +
+                {depth_panel}
                 '</div>';
         }};
         info.addTo(map);
@@ -213,8 +298,8 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12):
         legend.onAdd = function (map) {{
             var div = L.DomUtil.create('div', 'legend');
             div.innerHTML =
-                '<i style="background: rgba(227, 26, 28, 0.85)"></i> Newly inundated land<br>' +
-                '<i style="background: rgba(0, 90, 200, 0.45)"></i> Already water today<br>';
+                {legend_new}
+                '<i style="background: {css(BASELINE_RGBA)}"></i> Already water today<br>';
             return div;
         }};
         legend.addTo(map);

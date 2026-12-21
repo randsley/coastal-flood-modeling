@@ -10,6 +10,7 @@ output = "../output/espinho"
 bounds = [-8.70, 40.95, -8.60, 41.03]   # min_lon, min_lat, max_lon, max_lat
 downsample = 1                          # n reads every n-th pixel
 html_maps = true
+depth = true                            # also write depth.tif, the static flood depth
 
 [scenario]
 tide_zh = 3.8        # highest astronomical tide, above Hydrographic Zero

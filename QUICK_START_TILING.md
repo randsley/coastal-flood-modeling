@@ -122,8 +122,10 @@ All of these are settings in the scenario file.
 output/caminha_aveiro/
 ├── tile_index.html     # Tile grid
 ├── merged.vrt          # Mosaic, no overlapping pixels
+├── merged_depth.vrt    # Mosaic of the flood depth
 ├── tile_001.tif        # GeoTIFF, cropped to its core
-├── tile_001.html       # Interactive map
+├── tile_001_depth.tif  # Flood depth in metres
+├── tile_001.html       # Interactive map, new land coloured by depth
 └── ...
 ```
 
