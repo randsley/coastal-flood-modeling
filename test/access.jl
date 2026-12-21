@@ -218,8 +218,30 @@ make_graph(lines...; oneway=zeros(Int, length(lines))) = CoastalFlood.RoadGraph(
             @test !isempty(with_water["water"])
         end
 
+        @testset "municipalities gather their sections" begin
+            section(code, affected, residents, members) = Dict{String,Any}(
+                "section_id" => code, "buildings_affected" => affected, "damage_eur" => 1.0,
+                "residents_affected" => residents, "members" => members)
+            buildings = [Dict{String,Any}("anchor" => a, "flooded_pixels" => n)
+                         for (a, n) in (((-8.7, 40.6), 1), ((-8.6, 40.8), 3), ((0.0, 0.0), 0))]
+            parts = [section("01050100101", 1, 10.0, [1, 3]),
+                     section("01050100102", 1, 5.0, [2]),
+                     section("01100100101", 0, 0.0, Int[]),
+                     section("99990100101", 1, 40.0, [2])]
+            rows = CoastalFlood.municipality_rows(buildings, parts)
+            @test [r["name"] for r in rows] == ["9999", "Aveiro"]   # Ílhavo is unaffected
+            @test rows[2]["buildings_affected"] == 2 && rows[2]["residents_affected"] == 15
+            @test (rows[2]["lon"], rows[2]["lat"]) == (-8.65, 40.7)
+            cut = Dict("sections" => [Dict("residents_cut_off_emergency" => v)
+                                      for v in (0.0, 0.0, 7.0, 0.0)])
+            ilhavo = CoastalFlood.municipality_rows(buildings, parts, cut)[end]
+            @test ilhavo["name"] == "Ílhavo" && ilhavo["lat"] === nothing
+        end
+
         @testset "run_config writes the access outputs" begin
             @test isfile(joinpath(dir, "out", "impact_map.html"))
+            page = read(joinpath(dir, "out", "report.html"), String)
+            @test occursin("\"level_m\":", page) && !occursin("@@DATA@@", page)
             @test meta["access"]["depth_limits_m"] == Dict("emergency" => 0.6, "car" => 0.3)
             ArchGDAL.read(joinpath(dir, "out", "access.gpkg")) do ds
                 @test ArchGDAL.nfeature(ArchGDAL.getlayer(ds, "roads")) > 0

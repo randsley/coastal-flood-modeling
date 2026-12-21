@@ -107,7 +107,8 @@ def water_images(mask_path, max_pixels=MAX_MAP_PIXELS):
     return _images(mask_path, paint, max_pixels)[0]
 
 
-def _number(value, digits=1):
+def number(value, digits=1):
+    """A figure rounded for a page; None if it is not finite."""
     return round(float(value), digits) if math.isfinite(value) else None
 
 
@@ -116,7 +117,7 @@ def _road_lines(roads):
     lines = []
     for step in roads:
         start, end = ([round(y, 6), round(x, 6)] for x, y in step["line"].tolist())
-        depth = _number(step["depth_m"], 2)
+        depth = number(step["depth_m"], 2)
         if (lines and lines[-1]["closed_to"] == step["closed_to"]
                 and lines[-1]["line"][-1] == start):
             lines[-1]["line"].append(end)
@@ -125,6 +126,15 @@ def _road_lines(roads):
             lines.append({"closed_to": step["closed_to"], "line": [start, end],
                           "depth_m": depth})
     return lines
+
+
+def write_page(template, data, path):
+    """Write a page: the template, with the data in it as JSON."""
+    # "<" cannot appear raw: a name containing "</script>" would end the data.
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False).replace("<", "\\u003c")
+    page = template.read_text(encoding="utf-8").replace("@@DATA@@", text)
+    Path(path).write_text(page, encoding="utf-8")
 
 
 def impact_data(records, depth_path, exposure, scenario, sections=None, access=None,
@@ -144,20 +154,20 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
                   for ring in rings] for rings in parse_wkb_polygons(r["wkb"])]
         buildings.append({
             "id": r["building_id"], "class": r["class"], "rings": rings,
-            "depth_m": _number(r["depth_max_m"], 2),
-            "damage_eur": _number(r["damage_eur"], 0),
+            "depth_m": number(r["depth_max_m"], 2),
+            "damage_eur": number(r["damage_eur"], 0),
             **{c: found[c] for c in classes if access},
-            **{d: _number(found[d]) for d in routes if access}})
+            **{d: number(found[d]) for d in routes if access}})
 
     data = {
         "bounds": bounds,
         "scenario": {k: float(scenario[k]) for k in ("tide_zh", "surge", "slr")},
         "totals": {
             "buildings_affected": exposure["buildings_affected"],
-            "damage_eur": _number(exposure["damage_eur"], 0),
+            "damage_eur": number(exposure["damage_eur"], 0),
             "price_year": exposure["price_year"],
             "residents_affected": (
-                None if sections is None else _number(sections["residents_affected"])),
+                None if sections is None else number(sections["residents_affected"])),
         },
         "depth": images, "buildings": buildings,
         "water": None if mask_path is None else water_images(mask_path),
@@ -168,16 +178,16 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
         data["access"] = {
             "depth_limits_m": summary["depth_limits_m"],
             "detour_m": summary["detour_m"],
-            **{name: _number(summary[name]) for name in (
+            **{name: number(summary[name]) for name in (
                 "residents_cut_off_emergency", "residents_cut_off_dry_emergency",
                 "residents_cut_off_car", "road_km_closed_emergency",
                 "road_km_closed_car")}}
         data["roads"] = _road_lines(access["roads"])
         data["sites"] = [{
             "name": s["name"], "category": s["category"], "status": s["status"],
-            "lon": _number(s["lon"], 6), "lat": _number(s["lat"], 6),
-            "depth_m": _number(s["depth_m"], 2),
-            **{c: s[c] for c in classes}, **{d: _number(s[d]) for d in routes},
+            "lon": number(s["lon"], 6), "lat": number(s["lat"], 6),
+            "depth_m": number(s["depth_m"], 2),
+            **{c: s[c] for c in classes}, **{d: number(s[d]) for d in routes},
         } for s in access["sites"]]
     return data
 
@@ -209,9 +219,5 @@ def save_impact_map(records, depth_path, exposure, scenario, path, sections=None
     """
     data = impact_data(records, depth_path, exposure, scenario, sections, access,
                        mask_path)
-    # "<" cannot appear raw: a name containing "</script>" would end the data.
-    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"),
-                      allow_nan=False).replace("<", "\\u003c")
-    page = TEMPLATE.read_text(encoding="utf-8").replace("@@DATA@@", text)
-    Path(path).write_text(page, encoding="utf-8")
+    write_page(TEMPLATE, data, path)
     print(f"✓ Impact map saved to: {path}")

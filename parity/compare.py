@@ -21,7 +21,8 @@ buildings in every class. The class tables (buildings_by_class.csv) must agree
 to 0.01 as written, and so must the census tables (sections.csv), which must
 place some residents in affected dwellings. The access outputs (access.gpkg,
 sites.csv, sections_access.csv) must have the same access classes and statuses,
-and distances within the same tolerances. The impact maps (impact_map.html) must
+and distances within the same tolerances. The impact maps (impact_map.html)
+and reports (report.html) must
 hold the same data and the same depth pixels.
 """
 
@@ -209,7 +210,7 @@ def access_layer_differences(python_file, julia_file):
 
 
 def map_data(path):
-    """The data of an impact map, with its images decoded to pixels."""
+    """The data of an impact map or a report, with its images decoded to pixels."""
     page = Path(path).read_text(encoding="utf-8")
     text = page.split('<script id="data" type="application/json">')[1]
     data = json.loads(text.split("</script>")[0])
@@ -238,6 +239,16 @@ def first_difference(a, b, where="data"):
     else:
         return None if a == b else f"{where}: {a!r} != {b!r}"
     return next((d for d in (first_difference(*p) for p in pairs) if d), None)
+
+
+def report_differences(python_file, julia_file):
+    a, b = map_data(python_file), map_data(julia_file)
+    found = first_difference(a, b)
+    if found:
+        return [found]
+    if not (a["depth"] and a["water"] and a["sites"] and a["municipalities"]):
+        return ["a part is empty: the check would pass trivially"]
+    return []
 
 
 def map_differences(python_file, julia_file):
@@ -276,7 +287,8 @@ def main(python_dir, julia_dir):
                              ("sections_access.csv", access_table_differences),
                              ("sites.csv", access_table_differences),
                              ("access.gpkg", access_layer_differences),
-                             ("impact_map.html", map_differences)):
+                             ("impact_map.html", map_differences),
+                             ("report.html", report_differences)):
         names = {d: {p.relative_to(d) for p in d.rglob(pattern)}
                  for d in (python_dir, julia_dir)}
         for name in sorted(names[python_dir] ^ names[julia_dir]):

@@ -455,6 +455,12 @@ With an `[access]` table:
 
 Click a building, road or site for its figures. The page needs a connection for Leaflet and the basemap; the data are inside the file.
 
+### Scenario report
+
+`report.html`, written alongside the impact map, sums the run up on one A4 page in Portuguese and one in English, for municipalities and civil protection: the area and depth of the flood, damage, residents in flooded homes or out of reach of emergency vehicles, critical sites, and the ten most affected municipalities. It states what the figures leave out. Open it in a browser and print it to get a PDF; it needs no internet connection.
+
+The table of municipalities needs a census layer. Buildings outside every census section are counted under "All others". Municipality names come from OpenStreetMap (ODbL).
+
 ### VRT Mosaics
 - **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles
 - **Efficient**: No data duplication, instant access

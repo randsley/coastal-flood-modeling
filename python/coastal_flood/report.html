@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheias costeiras / Coastal flooding</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #e4e7ea; color: #1b2733;
+       font: 9.4pt/1.38 "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+       -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; margin: 6mm auto; padding: 13mm 14mm 10mm;
+        background: #fff; display: flex; flex-direction: column; overflow: hidden; }
+@media print { body { background: none; } .page { margin: 0; break-after: page; }
+               .page:last-of-type { break-after: auto; } }
+h1 { font-size: 18pt; line-height: 1.15; margin: 0 0 1mm; }
+h2 { font-size: 10.5pt; margin: 4mm 0 1.2mm; }
+p { margin: 0 0 1.5mm; }
+.lead { font-size: 10pt; color: #45525e; }
+.cols { display: flex; gap: 8mm; }
+.main { flex: 1; min-width: 0; }
+.side { margin-top: 4mm; }
+.side { width: 60mm; }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm 6mm; margin-top: 3mm; }
+.figures b { display: block; font-size: 17pt; line-height: 1.1; }
+.figures span { font-size: 8.4pt; color: #45525e; display: block; line-height: 1.25; }
+table { border-collapse: collapse; width: 100%; font-size: 8.6pt; }
+th { text-align: right; font-weight: 600; color: #45525e; vertical-align: bottom;
+     line-height: 1.15; }
+th, td { padding: .6mm 0 .6mm 2.5mm; border-bottom: .2mm solid #d5dade; }
+td { text-align: right; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; white-space: nowrap; }
+.map { position: relative; }
+.map div { position: absolute; inset: 0; background: #f1f1ec; outline: .2mm solid #c4cbd1;
+           overflow: hidden; }
+.map img { position: absolute; display: block; }
+.map .water { opacity: .45; }
+.map i { position: absolute; font: 7pt/1 Arial, sans-serif; white-space: nowrap;
+         text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.map .bar { bottom: 2mm; left: 2mm; border-bottom: .5mm solid #1b2733; padding-bottom: .6mm;
+            text-align: center; text-shadow: none; }
+.key { font-size: 8pt; margin-top: 1.5mm; line-height: 1.5; }
+.key span { white-space: nowrap; margin-right: 2.5mm; }
+.key s { display: inline-block; width: 3mm; height: 2.6mm; margin-right: 1mm; }
+.small, li { font-size: 8pt; line-height: 1.33; color: #35424e; }
+ul { margin: 0; padding-left: 3.6mm; columns: 2; column-gap: 8mm; }
+li { margin-bottom: .7mm; break-inside: avoid; }
+footer { border-top: .2mm solid #c4cbd1; padding-top: 1.8mm; margin-top: auto;
+         font-size: 7.2pt; line-height: 1.35; color: #55626e; }
+</style>
+</head>
+<body>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+const data = JSON.parse(document.getElementById('data').textContent);
+const BANDS = [['#fecc5c', '0–0.3'], ['#fd8d3c', '0.3–1'], ['#e31a1c', '1–2'], ['#800026', '> 2']];
+const MOST_ROWS = 10;
+
+const TEXT = {
+  pt: {
+    locale: 'pt-PT', title: 'Cheia costeira: resumo do cenário',
+    lead: s => `Maré de ${s.tide} m (acima do zero hidrográfico), sobrelevação meteorológica de `
+      + `${s.surge} m e subida do nível do mar de ${s.slr} m. A água atinge ${s.level} m acima `
+      + `do nível médio do mar.`,
+    million: v => `${v} M€`,
+    area: 'de terreno que hoje fica seco na maré mais alta',
+    depth: 'profundidade média, no pico da cheia',
+    buildings: 'edifícios atingidos', damage: y => `de danos em edifícios, a preços de ${y}`,
+    homes: 'residentes em habitações atingidas',
+    cut: dry => `residentes sem acesso de veículos de emergência, dos quais ${dry} em habitações secas`,
+    road: 'de estrada cortada a veículos de emergência',
+    muni: 'Por município',
+    munis: ['Município', 'Edifícios atingidos', 'Residentes em habitações atingidas',
+            'Residentes sem acesso de emergência', 'Danos (M€)'],
+    other: 'Restantes', total: 'Total',
+    sites: 'Equipamentos críticos', siteHead: ['Tipo', 'Inundados', 'Sem acesso'],
+    none: 'Nenhum equipamento inundado ou sem acesso, entre os registados no OpenStreetMap.',
+    categories: {school: 'Escolas', kindergarten: 'Jardins de infância', hospital: 'Hospitais',
+      health_centre: 'Unidades e clínicas de saúde', care_home: 'Lares', fire_station: 'Quartéis de bombeiros',
+      ambulance_station: 'Bases de ambulâncias'},
+    today: 'maré mais alta atual, segundo o modelo',
+    key: 'Profundidade (m):', mapNote: 'As manchas estreitas estão ampliadas para se verem. Para '
+      + 'localizar edifícios e estradas, use o mapa interativo (impact_map.html).',
+    limits: 'O que é preciso saber antes de usar estes números',
+    notes: d => [
+      'A água é tratada como se permanecesse no nível máximo o tempo suficiente para encher todo o '
+        + 'terreno ligado ao mar. Área, profundidade e danos são, por isso, limites superiores para este nível.',
+      'Não inclui ondas, galgamentos, caudal dos rios, chuva nem erosão.',
+      'Terrenos baixos que hoje comportas ou bombas mantêm secos podem estar contados como água já '
+        + 'existente e, assim, faltar na área nova.',
+      d.completeness && `Os edifícios vêm do OpenStreetMap, que tem ${d.completeness} dos edifícios dos `
+        + 'Censos nesta região. Edifícios em falta não são contados.',
+      d.people && 'Os residentes são estimativas, repartidas pelas habitações de cada subsecção dos Censos 2021 '
+        + 'e arredondadas às dezenas; as parcelas podem não somar o total.',
+      d.access && `Uma estrada considera-se cortada a veículos de emergência acima de ${d.limit} m de água. `
+        + '«Sem acesso» significa que nenhum quartel de bombeiros ou base de ambulâncias não inundado '
+        + 'lá chega por estrada.',
+    ],
+    status: 'Resultado de um modelo de investigação independente. Não é um documento oficial nem uma previsão, '
+      + 'e não substitui a cartografia oficial de risco nem as indicações da Proteção Civil.',
+    sources: d => 'Fontes: terreno DGT, MDT LiDAR 50 cm; edifícios'
+      + (d.access ? ', estradas e equipamentos' : '') + ' © contribuidores do OpenStreetMap (ODbL)'
+      + (d.people ? '; população INE, Censos 2021 (BGRI)' : '')
+      + '; danos JRC (Huizinga et al., 2017), atualizados com o índice de custos de construção do INE. '
+      + 'Código: github.com/randsley/coastal-flood-modeling',
+  },
+  en: {
+    locale: 'en-GB', title: 'Coastal flooding: scenario summary',
+    lead: s => `Tide of ${s.tide} m (above chart datum), storm surge of ${s.surge} m and sea-level rise `
+      + `of ${s.slr} m. The water reaches ${s.level} m above mean sea level.`,
+    million: v => `€${v}M`,
+    area: "of land that today's highest tide leaves dry",
+    depth: 'mean depth, at the peak of the flood',
+    buildings: 'buildings flooded', damage: y => `of damage to buildings, at ${y} prices`,
+    homes: 'residents in flooded homes',
+    cut: dry => `residents out of reach of emergency vehicles, ${dry} of them in dry homes`,
+    road: 'of road closed to emergency vehicles',
+    muni: 'By municipality',
+    munis: ['Municipality', 'Buildings flooded', 'Residents in flooded homes',
+            'Residents cut off from emergency vehicles', 'Damage (€M)'],
+    other: 'All others', total: 'Total',
+    sites: 'Critical sites', siteHead: ['Type', 'Flooded', 'Cut off'],
+    none: 'No site recorded in OpenStreetMap is flooded or cut off.',
+    categories: {school: 'Schools', kindergarten: 'Kindergartens', hospital: 'Hospitals',
+      health_centre: 'Health centres and clinics', care_home: 'Care homes', fire_station: 'Fire stations',
+      ambulance_station: 'Ambulance stations'},
+    today: "today's highest tide, as modelled",
+    key: 'Depth (m):', mapNote: 'Narrow flooding is drawn wider than it is, so that it can be seen. To '
+      + 'find buildings and roads, use the interactive map (impact_map.html).',
+    limits: 'What to know before using these figures',
+    notes: d => [
+      'The water is treated as if it stayed at its peak long enough to fill all the land connected to '
+        + 'the sea. Area, depth and damage are therefore upper bounds for this water level.',
+      'Waves, overtopping, river flow, rain and erosion are not included.',
+      'Low land that sluices or pumps keep dry today may be counted as existing water, and so be '
+        + 'missing from the new area.',
+      d.completeness && `Buildings come from OpenStreetMap, which has ${d.completeness} of the census's `
+        + 'buildings in this region. Missing buildings are not counted.',
+      d.people && 'Residents are estimates, shared among the homes of each 2021 census subsection and '
+        + 'rounded to the nearest ten, so the parts may not add up to the total.',
+      d.access && `A road counts as closed to emergency vehicles above ${d.limit} m of water. "Cut off" means `
+        + 'that no unflooded fire or ambulance station can reach the place by road.',
+    ],
+    status: 'Output of an independent research model. It is not an official document or a forecast, and does '
+      + 'not replace official risk maps or the instructions of the civil protection authorities.',
+    sources: d => 'Sources: terrain DGT, 50 cm LiDAR DTM; buildings'
+      + (d.access ? ', roads and sites' : '') + ' © OpenStreetMap contributors (ODbL)'
+      + (d.people ? '; population INE, 2021 census (BGRI)' : '')
+      + "; damage JRC (Huizinga et al., 2017), updated with INE's construction cost index. "
+      + 'Code: github.com/randsley/coastal-flood-modeling',
+  },
+};
+
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  Object.assign(node, attributes);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+function map(t, number) {
+  const [[south, west], [north, east]] = data.bounds;
+  const x = lon => (lon - west) / (east - west), y = lat => (north - lat) / (north - south);
+  const kmWide = (east - west) * 111.32 * Math.cos((south + north) / 2 * Math.PI / 180);
+  const kmHigh = (north - south) * 111.32;
+  const width = Math.min(60, 115 * kmWide / kmHigh), height = width * kmHigh / kmWide;
+  const images = el('div'), box = el('div', {className: 'map'}, images);
+  box.style.cssText = `width:${width}mm;height:${height}mm`;
+  for (const [layer, name] of [[data.water || [], 'water'], [data.depth, 'depth']])
+    for (const image of layer) {
+      const [[s, w], [n, e]] = image.bounds;
+      const img = el('img', {src: image.png, className: name, alt: ''});
+      img.style.cssText = `left:${100 * x(w)}%;top:${100 * y(n)}%;`
+        + `width:${100 * (x(e) - x(w))}%;height:${100 * (y(s) - y(n))}%`;
+      images.append(img);
+    }
+  // The most affected municipalities, kept 3 mm apart so that they can be read.
+  let last = -9;
+  const places = (data.municipalities || []).slice(0, MOST_ROWS)
+    .filter(m => m.lat !== null).sort((a, b) => b.lat - a.lat);
+  for (const m of places) {
+    const top = Math.max(y(m.lat) * height - 1.2, last + 3);
+    if (top > height - 9) break;
+    last = top;
+    const label = el('i', {}, m.name);
+    const left = x(m.lon) * width;
+    label.style.top = `${top}mm`;
+    // To the right, past the map's edge if need be, unless it would leave the column.
+    if (left + 2 + 1.4 * m.name.length < 60) label.style.left = `${left + 2}mm`;
+    else label.style.right = `${width - left + 2}mm`;
+    box.append(label);
+  }
+  const step = [50, 20, 10, 5, 2, 1, .5, .2, .1].find(k => k < kmWide * .45) || .1;
+  const bar = el('i', {className: 'bar'}, `${number(step, step < 1 ? 1 : 0)} km`);
+  bar.style.width = `${step / kmWide * width}mm`;
+  box.append(bar);
+  return box;
+}
+
+function page(language) {
+  const t = TEXT[language];
+  const number = (v, digits = 0) => v.toLocaleString(t.locale, {
+    minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always'});
+  const people = v => number(Math.round(v / 10) * 10);
+  const money = v => number(v / 1e6, 1);
+  const {scenario: s, totals, access} = data;
+  const hasPeople = totals.residents_affected !== null;
+  const facts = {
+    people: hasPeople, access: Boolean(access),
+    limit: access && number(access.depth_limit_emergency_m, 1),
+    completeness: totals.buildings_census
+      ? `${number(100 * totals.buildings_osm / totals.buildings_census)}%` : null};
+
+  const figure = (value, text) => el('div', {}, el('b', {}, value), el('span', {}, text));
+  const main = el('div', {className: 'main'});
+  const figures = el('div', {className: 'figures'},
+    figure(`${number(totals.new_km2, 1)} km²`, t.area),
+    figure(`${number(totals.depth_mean_m, 1)} m`, t.depth),
+    figure(number(totals.buildings_affected), t.buildings),
+    figure(t.million(money(totals.damage_eur)), t.damage(totals.price_year)),
+    hasPeople && figure(people(totals.residents_affected), t.homes),
+    access && access.residents_cut_off !== null && figure(
+      people(access.residents_cut_off), t.cut(people(access.residents_cut_off_dry))),
+    access && figure(`${number(access.road_km_closed, access.road_km_closed < 10 ? 1 : 0)} km`, t.road));
+
+  if (data.municipalities && data.municipalities.length) {
+    const cutOff = access ? access.residents_cut_off : null;
+    const cells = m => [number(m.buildings_affected), people(m.residents_affected),
+                        ...(cutOff === null ? [] : [people(m.residents_cut_off)]), money(m.damage_eur)];
+    const head = t.munis.filter((_, i) => i !== 3 || cutOff !== null);
+    const row = (name, values) => el('tr', {}, el('td', {}, name), ...values.map(v => el('td', {}, v)));
+    const all = {...totals, residents_cut_off: cutOff};
+    const shown = data.municipalities.slice(0, MOST_ROWS), rest = {};
+    for (const k of ['buildings_affected', 'residents_affected', 'residents_cut_off', 'damage_eur'])
+      rest[k] = Math.max(0, (all[k] || 0) - shown.reduce((sum, m) => sum + (m[k] || 0), 0));
+    const total = row(t.total, cells(all));
+    total.style.fontWeight = 600;
+    main.append(el('h2', {}, t.muni), el('table', {},
+      el('tr', {}, ...head.map(h => el('th', {}, h))),
+      ...shown.map(m => row(m.name, cells(m))),
+      (rest.buildings_affected > 0 || rest.residents_cut_off >= 5) && row(t.other, cells(rest)), total));
+  }
+  if (data.sites) {
+    const hit = data.sites.filter(c => c.flooded + c.cut_off > 0);
+    main.append(el('h2', {}, t.sites), hit.length ? el('table', {},
+      el('tr', {}, ...t.siteHead.map(h => el('th', {}, h))),
+      ...hit.map(c => el('tr', {}, el('td', {}, t.categories[c.category] || c.category),
+        el('td', {}, number(c.flooded)), el('td', {}, number(c.cut_off)))))
+      : el('p', {}, t.none));
+  }
+
+  const swatch = (colour, text, opacity = 1) => {
+    const mark = el('s'); mark.style.background = colour; mark.style.opacity = opacity;
+    return el('span', {}, mark, text);
+  };
+  const band = text => language === 'pt' ? text.replaceAll('.', ',') : text;
+  const side = el('div', {className: 'side'}, map(t, number),
+    el('div', {className: 'key'}, t.key, el('br'), ...BANDS.map(b => swatch(b[0], band(b[1]))),
+       data.water && el('br'), data.water && swatch('#2979c9', t.today, .45)),
+    el('p', {className: 'small'}, t.mapNote));
+
+  return el('section', {className: 'page', lang: language},
+    el('h1', {}, t.title),
+    el('p', {className: 'lead'}, t.lead({
+      tide: number(s.tide_zh, 2), surge: number(s.surge, 2), slr: number(s.slr, 2),
+      level: number(s.level_m, 2)})),
+    figures, el('div', {className: 'cols'}, main, side), el('h2', {}, t.limits),
+    el('ul', {}, ...t.notes(facts).filter(Boolean).map(n => el('li', {}, n))),
+    el('footer', {}, el('p', {}, el('strong', {}, t.status)), el('div', {}, t.sources(facts))));
+}
+
+document.body.append(page('pt'), page('en'));
+</script>
+</body>
+</html>
