@@ -22,6 +22,7 @@ High-resolution coastal flood modeling for Portuguese coastal zones using 50cm D
 - [Vertical Datum & Area Calculation](#vertical-datum--area-calculation)
 - [Algorithm Details](#algorithm-details)
 - [Baseline water, and what "flooded area" means](#baseline-water-and-what-flooded-area-means)
+- [Flood depth](#flood-depth)
 - [Output Files](#output-files)
 - [Example Results](#example-results)
 - [Repository Layout](#repository-layout)
@@ -45,6 +46,7 @@ The headline figure is **newly inundated land**: the scenario extent minus the w
 - **High Resolution**: 50cm DEM resolution for detailed flood mapping
 - **Hydrologically Connected**: Isolated depressions below the water level stay dry
 - **Net vs. gross**: a present-day baseline water mask separates new inundation from existing water, and both figures are reported
+- **Flood depth**: how deep the water stands on newly inundated land, as a raster and in four hazard bands
 - **Large Area Support**: Tiled processing for regions >150 km coastline, with each pixel counted exactly once
 - **Multiple Outputs**: Classified GeoTIFF for GIS analysis, interactive HTML maps for visualization
 - **Dual Implementation**: Python and Julia versions, reading the same pixels through the same GDAL calls
@@ -153,6 +155,14 @@ metadata["flooded_area_gross_km2"]   # new + baseline
 # Save outputs (0 = dry, 1 = newly inundated land, 2 = baseline water)
 save_flood_geotiff(mask, geotransform, metadata, "flood_output.tif")
 save_html_map(mask, metadata, "flood_map.html")
+
+# With return_depth=true the depth comes back too, and the map is coloured by
+# hazard band
+mask, depth, geotransform, metadata = run_simulation_on_vrt(
+    "portugal_coast_wgs84.vrt", tide_zh, surge, slr, bounds; return_depth=true)
+metadata["depth_band_km2"]           # area in each band, shallowest first
+save_depth_geotiff(depth, geotransform, metadata, "depth.tif")
+save_html_map(mask, metadata, "flood_map.html"; depth=depth)
 ```
 
 The Python equivalent is the same call with keyword syntax:
@@ -267,6 +277,32 @@ gross                = newly inundated land + baseline water
 
 Reported as `flooded_area_new_km2`, `baseline_area_km2` and `flooded_area_gross_km2`. **The gross figure is not land at risk** and should not be quoted as such.
 
+### Flood depth
+
+On newly inundated land the depth is the scenario water level minus the ground:
+
+```
+depth = flood_threshold - DEM        (metres, newly inundated land only)
+```
+
+It is written to `depth.tif` (float32, NaN elsewhere) and summarised in four hazard bands, each including its upper limit:
+
+| Band | Depth |
+|------|-------|
+| 1 | 0–0.3 m |
+| 2 | 0.3–1 m |
+| 3 | 1–2 m |
+| 4 | more than 2 m |
+
+The figures are `depth_band_km2` and `depth_band_pixels` (one entry per band), `depth_mean_m` and `depth_max_m`, all over newly inundated land.
+
+- **It is an upper bound.** The sea is assumed to hold its peak level for as long as it takes to fill every connected low area. A real storm surge lasts hours, and water takes time to spread inland, so real depths, especially far from the sea, are lower. Treat the bands as the worst case for this water level, not a forecast.
+- **Baseline water has no depth.** The DGT survey measured the water surface of the sea and the Ria, not the bed, so `flood_threshold - DEM` there would not be the water depth. Those pixels are NaN in `depth.tif` and are left out of every depth figure, so they cannot inflate the land figures. Over them the water simply rises by the scenario's increase above the baseline, `flood_threshold - baseline_threshold`.
+- **The maximum depends on resolution.** Decimation skips most of the deepest pixels, which are often small pits, so `depth_max_m` falls as the grid coarsens. The band areas are much more stable.
+- **Any depth source.** `depth_statistics`, `save_depth_geotiff` and `save_html_map` take depth as a plain array, so a time-dependent flood model can replace `static_depth` later without changing them.
+
+Set `depth = false` in a scenario file to skip the depth outputs.
+
 ### Tiling: counting each pixel once
 
 Two things go wrong if a region is simply chopped into tiles:
@@ -293,24 +329,26 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 ## Output Files
 
 ### GeoTIFF Files
-- **Format**: Single-band classified raster — `0` = dry land, `1` = newly inundated land, `2` = baseline water. NoData is `255`.
+- **`flood.tif`**: single-band classified raster — `0` = dry land, `1` = newly inundated land, `2` = baseline water. NoData is `255`.
+- **`depth.tif`**: single-band float32 depth in metres over newly inundated land; NoData (NaN) elsewhere, baseline water included.
 - **Projection**: WGS84 (EPSG:4326)
-- **Tags**: thresholds and the three areas are written as raster metadata
+- **Tags**: thresholds and areas, and in `depth.tif` the mean and maximum depth and the area of each band (`AREA_KM2_BAND_1` to `_4`)
+- **Tiled runs**: `tile_NNN.tif` and `tile_NNN_depth.tif` per tile
 - **Use**: Professional GIS analysis in QGIS/ArcGIS
 
 ### Interactive HTML Maps
 - **Features**:
-  - Pixel-accurate flood overlay, red for newly inundated land, blue for present-day water
+  - Pixel-accurate flood overlay: newly inundated land coloured by hazard band, from yellow (0–0.3 m) to dark red (more than 2 m), and blue for present-day water
   - OpenStreetMap/Satellite basemap
   - Interactive zoom/pan
   - Layer control
-  - Statistics panel leading with the net figure
+  - Statistics panel leading with the net figure, with the area of each depth band
 - **Technology**: Leaflet.js with embedded PNG overlay
 - **Encoding**: written as UTF-8, matching the charset the document declares. (Earlier versions used Python's platform default, which on Windows is cp1252 and turned `km²` into `km�`.)
 - **Use**: Presentations, web sharing, quick visualization
 
 ### VRT Mosaics
-- **Merged tiles**: Single virtual dataset from all tiles
+- **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles
 - **Efficient**: No data duplication, instant access
 - **No overlaps**: tiles are cropped to their cores first, so areas can be counted straight off the mosaic
 - **Use**: View entire simulation region in QGIS
@@ -318,8 +356,8 @@ The system automatically converts pixel dimensions from degrees to meters for ac
 ## Example Results
 
 ![Espinho flood map](docs/images/espinho_flood_map.png)
-*The Espinho scenario's `flood.html` at native 50 cm, with the DGT tiles available
-in December 2026: **red** is newly inundated land, **blue** is water already there
+*The Espinho scenario's `flood.html` at native 50 cm, from a mosaic of the 53
+Espinho tiles available in December 2026: **red** is newly inundated land, **blue** is water already there
 today. The blue strip ends a few hundred metres offshore, with rounded bulges,
 because that is where the survey stops, not where the water does; see
 [Rectangular blocks along the coast](#rectangular-blocks-along-the-coast).*
@@ -347,23 +385,43 @@ latitude-dependent longitude scale.
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
 |---|---|---|---|---|
-| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.41 m × 0.54 m (native 50 cm) | **1.296 km²** | 2.811 km² | 4.108 km² |
-| Espinho, same box | 1.64 m × 2.18 m (`downsample=4`) | **1.298 km²** | 2.812 km² | 4.110 km² |
+| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.38 m × 0.51 m (native 50 cm) | **1.297 km²** | 2.811 km² | 4.108 km² |
+| Espinho, same box | 1.53 m × 2.03 m (`downsample=4`) | **1.297 km²** | 2.812 km² | 4.109 km² |
 | Caminha→Aveiro `(-8.90, 40.55, -8.60, 41.87)`, 18 tiles | 1.53 m × 2.03 m (`downsample=4`) | **68.963 km²** | 199.857 km² | 268.820 km² |
 
-All rows use the DGT tiles available in December 2026: 53 for Espinho and 2,057
-for Caminha→Aveiro. Earlier figures came from downloads with fewer tiles, so they
-cannot be compared with these. Baseline water and gross also depend on how much
+All rows use the DGT tiles available in December 2026, in one mosaic of the
+2,057 Caminha→Aveiro tiles. `build-vrt` sets the mosaic's WGS84 pixel size from
+the tiles it is given, so a mosaic of the 53 Espinho tiles alone is slightly
+coarser (0.41 m × 0.54 m) and gives 1.296 km², as in the map above. Earlier
+figures came from downloads with fewer tiles, so they cannot be compared with
+these. Baseline water and gross also depend on how much
 open sea the tiles cover, so compare them only between runs on the same tiles.
 
 Python and Julia agree throughout. For Espinho they produce **pixel-identical**
-output: the same 210,799,982-pixel raster, the same transform and CRS, and the
-same class counts (5,802,003 newly inundated pixels). For the regional run they
+output: the same 386,241,394-pixel raster, the same transform and CRS, and the
+same class counts (6,691,457 newly inundated pixels), and bit-identical depth
+rasters. For the regional run they
 report the same figure on every one of the 18 tiles and the same totals.
 
 Espinho is quoted at both resolutions as a sensitivity check: at this scenario
-the ~2 m grid reproduces the 50 cm net figure to within 1,151 m² (1,297,533 m²
-against 1,296,382 m², 0.09%), which is why the regional run uses it.
+the ~2 m grid reproduces the 50 cm net figure to within 492 m² (1,297,034 m²
+against 1,296,542 m², 0.04%), which is why the regional run uses it.
+
+**Depth over newly inundated land** (static, an upper bound; see
+[Flood depth](#flood-depth)):
+
+| Region | Resolution | 0–0.3 m | 0.3–1 m | 1–2 m | > 2 m | Mean | Max |
+|---|---|---|---|---|---|---|---|
+| Espinho | native 50 cm | 0.144 km² | 0.630 km² | 0.492 km² | 0.031 km² | 0.93 m | 3.75 m |
+| Espinho | `downsample=4` | 0.145 km² | 0.631 km² | 0.491 km² | 0.030 km² | 0.93 m | 2.99 m |
+| Caminha→Aveiro | `downsample=4` | 8.058 km² | 23.458 km² | 31.894 km² | 5.554 km² | 1.12 m | 13.52 m |
+
+The band areas barely change with resolution; the maximum does. The Caminha→Aveiro
+maximum is not flooding of land: every depth over 5 m lies in about 1 ha of
+dredged harbour basins at the mouth of the Lima, at Viana do Castelo, and near
+the Douro mouth, below today's water level but not connected to the sea in the
+DEM, so the model counts them as new land. They are too small to change the
+band areas.
 
 **Tiled total, corrected for overlap.** Tiles are padded by 500 m on each
 interior side, so neighbours share a strip twice that wide. Summing the padded

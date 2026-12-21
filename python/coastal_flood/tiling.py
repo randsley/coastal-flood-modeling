@@ -10,9 +10,15 @@ import numpy as np
 import rasterio
 
 from .dem import crop_to_core
+from .depth import DEPTH_BAND_LABELS, depth_statistics
 from .flood import build_global_seed_mask
-from .output import save_flood_geotiff, save_html_map
-from .simulation import compute_thresholds, run_simulation_on_vrt, summarize_mask
+from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .simulation import (
+    compute_thresholds,
+    print_depth_summary,
+    run_simulation_on_vrt,
+    summarize_mask,
+)
 
 Tile = namedtuple("Tile", "index bounds core")
 Tile.__doc__ = """A tile of a large region.
@@ -112,6 +118,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
                   save_individual_maps=True,
                   downsample=1,
                   global_seed_downsample=16,
+                  depth=True,
                   **simulation_kwargs):
     """
     Process a list of tiles and total their areas without double counting.
@@ -134,6 +141,9 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         borders from seeding closed basins (default 16). Set to None to seed
         from every tile border, which is faster but over-predicts inland
         flooding.
+    depth : bool, optional
+        Also compute the static flood depth, write it as tile_NNN_depth.tif and
+        total its hazard bands (default True).
     **simulation_kwargs
         Forwarded to `run_simulation_on_vrt` (e.g. baseline_tide_zh,
         water_mask_path).
@@ -141,8 +151,8 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     Returns
     -------
     results : list
-        (mask_core, metadata_core, tile) per tile; (None, None, tile) on
-        failure.
+        (mask_core, depth_core, metadata_core, tile) per tile, with depth_core
+        None when `depth` is False; (None, None, None, tile) on failure.
     totals : dict
         Corrected regional totals plus `naive_*` figures showing what the
         uncropped sum would have been.
@@ -186,8 +196,13 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         "naive_new_km2": 0.0, "naive_baseline_km2": 0.0, "naive_gross_km2": 0.0,
         "tiles_ok": 0, "tiles_failed": 0,
         "downsample": downsample,
+        "depth": depth,
         "global_seed_downsample": global_seed_downsample,
     }
+    if depth:
+        totals.update(depth_band_pixels=[0] * len(DEPTH_BAND_LABELS),
+                      depth_band_km2=[0.0] * len(DEPTH_BAND_LABELS),
+                      depth_max_m=0.0, depth_mean_m=0.0)
 
     start_time = datetime.now()
 
@@ -198,14 +213,20 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         print(f"  Counted on:  {tuple(round(v, 4) for v in tile.core)}")
 
         try:
-            flood_mask, transform, metadata = run_simulation_on_vrt(
+            result = run_simulation_on_vrt(
                 vrt_path, tide_zh, surge, slr, tile.bounds,
                 datum_offset=datum_offset,
                 downsample=downsample,
                 global_seed=global_seed,
+                return_depth=depth,
                 verbose=False,
                 **simulation_kwargs
             )
+            if depth:
+                flood_mask, depth_full, transform, metadata = result
+            else:
+                flood_mask, transform, metadata = result
+                depth_core = None
 
             # The padded figures, for the double-counting comparison only.
             totals["naive_new_km2"] += metadata["flooded_area_new_km2"]
@@ -224,13 +245,21 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
             meta_core.pop("nodata_pixels", None)
             meta_core["core_bounds"] = tile.core
             meta_core["padded_bounds"] = tile.bounds
+            if depth:
+                depth_core, _, _, _ = crop_to_core(depth_full, transform, tile.core)
+                meta_core.update(depth_statistics(
+                    depth_core, transform_core, bounds_core))
 
             tif_file = os.path.join(output_dir, f"tile_{idx:03d}.tif")
             save_flood_geotiff(mask_core, transform_core, meta_core, tif_file)
+            if depth:
+                save_depth_geotiff(
+                    depth_core, transform_core, meta_core,
+                    os.path.join(output_dir, f"tile_{idx:03d}_depth.tif"))
 
             if save_individual_maps:
                 html_file = os.path.join(output_dir, f"tile_{idx:03d}.html")
-                save_html_map(mask_core, meta_core, html_file)
+                save_html_map(mask_core, meta_core, html_file, depth=depth_core)
 
             totals["new_km2"] += meta_core["flooded_area_new_km2"]
             totals["baseline_km2"] += meta_core["baseline_area_km2"]
@@ -238,8 +267,10 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
             totals["pixels_new"] += meta_core["pixels_new"]
             totals["pixels_baseline"] += meta_core["pixels_baseline"]
             totals["tiles_ok"] += 1
+            if depth:
+                _add_depth(totals, meta_core)
 
-            results.append((mask_core, meta_core, tile))
+            results.append((mask_core, depth_core, meta_core, tile))
 
             print(f"  ✓ Tile {idx}: {meta_core['flooded_area_new_km2']:.3f} km² new "
                   f"(gross {meta_core['flooded_area_gross_km2']:.3f} km²)")
@@ -248,7 +279,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
             print(f"Warning: Failed to process tile {idx}: {e}")
             traceback.print_exc()
             totals["tiles_failed"] += 1
-            results.append((None, None, tile))
+            results.append((None, None, None, tile))
 
     elapsed = datetime.now() - start_time
     totals["elapsed"] = str(elapsed)
@@ -259,6 +290,8 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     print(f"NEWLY INUNDATED LAND (total): {totals['new_km2']:.3f} km²")
     print(f"  baseline water today:       {totals['baseline_km2']:.3f} km²")
     print(f"  gross below water level:    {totals['gross_km2']:.3f} km²")
+    if depth:
+        print_depth_summary(totals)
     print(f"Tiles: {totals['tiles_ok']} ok, {totals['tiles_failed']} failed")
     print("")
     print("Sum over padded tiles (double counts the overlaps, for comparison):")
@@ -272,6 +305,20 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     print("=" * 70 + "\n")
 
     return results, totals
+
+
+def _add_depth(totals, meta):
+    """Add a tile's depth figures to the regional totals."""
+    for i in range(len(DEPTH_BAND_LABELS)):
+        totals["depth_band_pixels"][i] += meta["depth_band_pixels"][i]
+        totals["depth_band_km2"][i] += meta["depth_band_km2"][i]
+    totals["depth_max_m"] = max(totals["depth_max_m"], meta["depth_max_m"])
+    # The mean over all pixels: each tile weighs by its count of new pixels,
+    # which totals["pixels_new"] already includes.
+    n = meta["pixels_new"]
+    if n:
+        totals["depth_mean_m"] += ((meta["depth_mean_m"] - totals["depth_mean_m"])
+                                   * n / totals["pixels_new"])
 
 
 def merge_tiles_to_vrt(tile_files, output_vrt):

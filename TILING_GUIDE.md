@@ -108,9 +108,11 @@ results, totals = process_tiles(
 **Output Structure**:
 ```
 tiles_output/
-├── tile_001.tif    # GeoTIFF
-├── tile_001.html   # Interactive map
+├── tile_001.tif        # Classified GeoTIFF
+├── tile_001_depth.tif  # Flood depth (unless depth=false)
+├── tile_001.html       # Interactive map
 ├── tile_002.tif
+├── tile_002_depth.tif
 ├── tile_002.html
 ├── ...
 └── tile_012.html
@@ -144,7 +146,10 @@ results, totals = process_tiles(vrt_path, tiles, 3.8, 0.6, 1.13;
 println("Newly inundated land: $(round(totals["new_km2"], digits=3)) km²")
 println("Baseline water today: $(round(totals["baseline_km2"], digits=3)) km²")
 println("Gross below water level: $(round(totals["gross_km2"], digits=3)) km²")
+println("Depth bands (km²): $(totals["depth_band_km2"])")   # 0–0.3, 0.3–1, 1–2, > 2 m
 ```
+
+Each entry of `results` is `(mask_core, depth_core, metadata_core, tile)`.
 
 > **Do not sum the per-tile figures of the padded extents.** Tiles are padded by
 > `overlap` on each interior side, so neighbours share a strip twice the overlap

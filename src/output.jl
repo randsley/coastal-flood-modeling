@@ -44,22 +44,84 @@ end
 
 
 """
-    flood_overlay_png(mask)
+    save_depth_geotiff(depth, geotransform, metadata, output_file; compress=true)
 
-Encode the classified mask as a base64 PNG data URL.
+Save flood depth over newly inundated land as a `Float32` GeoTIFF.
+
+Values are metres of water above the ground; NoData (NaN) is everything else,
+baseline water included. The depth may come from any source; `metadata` must
+carry the statistics of [`depth_statistics`](@ref).
 """
-function flood_overlay_png(mask::AbstractMatrix{UInt8})
+function save_depth_geotiff(depth::AbstractMatrix{<:AbstractFloat},
+                            geotransform::Vector{Float64}, metadata::Dict,
+                            output_file::String; compress::Bool=true)
+    nx, ny = size(depth)
+    tags = [
+        "DEPTH" => "static: the scenario water level held indefinitely, an upper bound",
+        "FLOOD_THRESHOLD_NMM" => @sprintf("%.3f", metadata["flood_threshold"]),
+        "DEPTH_MAX_M" => @sprintf("%.3f", metadata["depth_max_m"]),
+        "DEPTH_MEAN_M" => @sprintf("%.3f", metadata["depth_mean_m"]),
+        "DEPTH_BANDS_M" => "0-0.3, 0.3-1, 1-2, >2 (each includes its upper limit)",
+    ]
+    for (i, km2) in enumerate(metadata["depth_band_km2"])
+        push!(tags, "AREA_KM2_BAND_$i" => @sprintf("%.6f", km2))
+    end
+
+    ArchGDAL.create(output_file; driver=ArchGDAL.getdriver("GTiff"),
+                    width=nx, height=ny, nbands=1, dtype=Float32,
+                    options=compress ? ["COMPRESS=LZW", "PREDICTOR=3"] : String[]) do ds
+        # See save_flood_geotiff for why the geotransform is preserved.
+        GC.@preserve geotransform ArchGDAL.setgeotransform!(ds, geotransform)
+        isempty(metadata["crs"]) || ArchGDAL.setproj!(ds, metadata["crs"])
+        for (key, value) in tags
+            GDAL.gdalsetmetadataitem(ds, key, value, C_NULL)
+        end
+        band = ArchGDAL.getband(ds, 1)
+        GDAL.gdalsetdescription(band, "flood depth (m)")
+        ArchGDAL.setnodatavalue!(band, NaN)
+        ArchGDAL.write!(band, Matrix{Float32}(depth))
+    end
+    println("✓ Saved to: $output_file")
+    return output_file
+end
+
+
+# Newly inundated land by hazard band, shallow to deep, and baseline water, as
+# RGBA. The same colours are used in the Python implementation.
+const DEPTH_BAND_RGBA = ((254, 204, 92, 215), (253, 141, 60, 215),
+                         (227, 26, 28, 215), (128, 0, 38, 215))
+const NEW_LAND_RGBA = (227, 26, 28, 215)
+const BASELINE_RGBA = (0, 90, 200, 110)
+
+css(c) = @sprintf("rgba(%d, %d, %d, %.2f)", c[1], c[2], c[3], c[4] / 255)
+
+
+"""
+    flood_overlay_png(mask, depth=nothing)
+
+Encode the classified mask as a base64 PNG data URL, colouring newly inundated
+land by hazard band when a depth is given.
+"""
+function flood_overlay_png(mask::AbstractMatrix{UInt8}, depth=nothing)
     # Newly inundated land is the subject of the map, so it gets the strong
-    # colour; baseline water is context.
-    colour(r, g, b, a) = RGBA{N0f8}(r / 255, g / 255, b / 255, a / 255)
-    clear = colour(0, 0, 0, 0)
-    new_land = colour(227, 26, 28, 215)
-    water = colour(0, 90, 200, 110)
+    # colours; baseline water is context.
+    colour(c) = RGBA{N0f8}(c[1] / 255, c[2] / 255, c[3] / 255, c[4] / 255)
+    clear = RGBA{N0f8}(0, 0, 0, 0)
+    water = colour(BASELINE_RGBA)
+    new_land = colour(NEW_LAND_RGBA)
+    bands = map(colour, DEPTH_BAND_RGBA)
+
+    pixel(v, d) = v == CLASS_BASELINE ? water :
+                  v != CLASS_NEW ? clear :
+                  d === nothing ? new_land : bands[depth_band(d)]
 
     # mask is (x, y); the PNG wants (row, column) with the first row in the
     # north, which is the first y because the latitude step is negative.
-    image = [v == CLASS_NEW ? new_land : v == CLASS_BASELINE ? water : clear
-             for v in permutedims(mask)]
+    image = if depth === nothing
+        [pixel(v, nothing) for v in permutedims(mask)]
+    else
+        [pixel(v, d) for (v, d) in zip(permutedims(mask), permutedims(depth))]
+    end
 
     buffer = IOBuffer()
     PNGFiles.save(buffer, image)
@@ -68,16 +130,20 @@ end
 
 
 """
-    save_html_map(mask, metadata, output_file; map_center=nothing, zoom=12)
+    save_html_map(mask, metadata, output_file; map_center=nothing, zoom=12,
+                  depth=nothing)
 
 Write an interactive Leaflet map of the flood classes.
 
 The overlay is placed on `metadata["bounds"]`, the extent actually read, which
 is what keeps it registered with the basemap when the requested bounds ran past
 the edge of the DEM.
+
+With a `depth` in metres, newly inundated land is coloured by hazard band and the
+statistics panel lists the area of each band.
 """
 function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file::String;
-                       map_center=nothing, zoom::Int=12)
+                       map_center=nothing, zoom::Int=12, depth=nothing)
     min_lon, min_lat, max_lon, max_lat = metadata["bounds"]
 
     if map_center === nothing
@@ -87,7 +153,22 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
         center_lat, center_lon = map_center
     end
 
-    flood_overlay_url = flood_overlay_png(mask)
+    flood_overlay_url = flood_overlay_png(mask, depth)
+
+    if depth === nothing
+        legend_new = "'<i style=\"background: $(css(NEW_LAND_RGBA))\"></i> Newly inundated land<br>' +"
+        depth_panel = ""
+    else
+        legend_new = "'<b>Newly inundated land, depth</b><br>' +\n" * join(
+            ["                    '<i style=\"background: $(css(c))\"></i> $(label)<br>' +"
+             for (c, label) in zip(DEPTH_BAND_RGBA, DEPTH_BAND_LABELS)], "\n")
+        rows = join(@sprintf("%s: %.3f km²<br>", label, km2)
+                    for (label, km2) in zip(DEPTH_BAND_LABELS, metadata["depth_band_km2"]))
+        depth_panel = "'<hr>' +\n" *
+            @sprintf("                    '<b>Depth over new land</b> (static, an upper bound): mean %.2f m, max %.2f m<br>' +\n",
+                     metadata["depth_mean_m"], metadata["depth_max_m"]) *
+            "                    '$(rows)' +"
+    end
 
     area_new = round(metadata["flooded_area_new_km2"], digits=3)
     area_baseline = round(metadata["baseline_area_km2"], digits=3)
@@ -198,6 +279,7 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
                     '<b>New / baseline pixels:</b> $(metadata["pixels_new"]) / $(metadata["pixels_baseline"])<br>' +
                     '<small>Pixel size: $(pixel_w)m × $(pixel_h)m' +
                     ' (downsample $(metadata["downsample"]))</small>' +
+                    $(depth_panel)
                     '</div>';
             };
             info.addTo(map);
@@ -207,8 +289,8 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
             legend.onAdd = function (map) {
                 var div = L.DomUtil.create('div', 'legend');
                 div.innerHTML =
-                    '<i style="background: rgba(227, 26, 28, 0.85)"></i> Newly inundated land<br>' +
-                    '<i style="background: rgba(0, 90, 200, 0.45)"></i> Already water today<br>';
+                    $(legend_new)
+                    '<i style="background: $(css(BASELINE_RGBA))"></i> Already water today<br>';
                 return div;
             };
             legend.addTo(map);

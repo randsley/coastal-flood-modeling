@@ -167,9 +167,11 @@ boundaries; counting the padded result would count the overlap strips twice.
 Cropping to the core makes every pixel of the region belong to exactly one
 tile.
 
+`mask` may be any matrix on the tile's grid, a depth for instance.
+
 Returns `(mask_core, geotransform_core, bounds_core)`.
 """
-function crop_to_core(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64},
+function crop_to_core(mask::AbstractMatrix, geotransform::Vector{Float64},
                       core_bounds::Tuple)
     nx, ny = size(mask)
     c_min_lon, c_min_lat, c_max_lon, c_max_lat = core_bounds

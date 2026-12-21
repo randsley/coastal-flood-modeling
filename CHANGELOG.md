@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `check_dem_coverage.py` | `coastal-flood coverage --config FILE` |
   | `regenerate_html_maps.jl` | run the scenario again |
 
+- **Breaking:** `process_tiles` returns `(mask_core, depth_core, metadata_core,
+  tile)` per tile, with the depth added second.
 - **Breaking, Julia:** `run_simulation_on_vrt` returns a plain `Matrix{UInt8}`
   instead of a Rasters.jl `Raster`. `save_flood_geotiff(mask, geotransform,
   metadata, file)` and `save_html_map(mask, metadata, file)` now take their
@@ -39,6 +41,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plot_results` is a package extension that works with any Makie backend.
 
 ### Added
+- **Flood depth.** On newly inundated land the depth is the scenario water
+  level minus the ground. Runs write it as `depth.tif` (float32, NaN elsewhere),
+  or `tile_NNN_depth.tif` and `merged_depth.vrt` for tiled runs, and report the
+  area in four hazard bands (0–0.3, 0.3–1, 1–2 and more than 2 m) with the mean
+  and maximum depth. The maps colour new land by band. Baseline water gets no
+  depth, since the survey measured its surface. The depth is static, an upper
+  bound. Set `depth = false` to skip it. New functions: `static_depth`,
+  `depth_statistics`, `depth_band_index` (Python) or `depth_band` (Julia), and
+  `save_depth_geotiff`; `run_simulation_on_vrt` takes `return_depth`.
+- The parity check compares the depth rasters too, to within 1 micrometre.
 - Scenario files in TOML, read by both languages; examples in `scenarios/`.
 - Julia GeoTIFFs carry the thresholds and areas as tags, as Python's already did.
 - Continuous integration: both test suites, and a parity check (`parity/`) that
