@@ -25,6 +25,8 @@ function run_config(path::AbstractString; output=nothing)
     dir = output === nothing ? config.output : String(output)
     isfile(config.dem) || error(
         "DEM not found: $(config.dem). Build it with `coastal-flood build-vrt`.")
+    config.critical_level && config.tile_size === nothing &&
+        check_window(config.dem, config.bounds; downsample=config.downsample)
     mkpath(dir)
 
     levels = (config.tide_zh, config.surge, config.slr)
@@ -49,6 +51,13 @@ function run_config(path::AbstractString; output=nothing)
             save_depth_geotiff(depth, geotransform, metadata, joinpath(dir, "depth.tif"))
         config.html_maps &&
             save_html_map(mask, metadata, joinpath(dir, "flood.html"); depth=depth)
+        if config.critical_level
+            level, nodata_mask, gt, crs = critical_level_on_vrt(
+                config.dem, config.bounds; downsample=config.downsample)
+            save_critical_geotiff(level, nodata_mask, gt, crs,
+                                  joinpath(dir, "critical_level.tif");
+                                  maximum=config.critical_level_max)
+        end
         run_exposure(config, joinpath(dir, "depth.tif"), joinpath(dir, "flood.tif"),
                      dir, metadata)
         return metadata
@@ -65,6 +74,12 @@ function run_config(path::AbstractString; output=nothing)
         "the totals are incomplete")
     merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0')).tif")
                         for t in tiles], joinpath(dir, "merged.vrt"))
+    if config.critical_level
+        critical = process_critical_tiles(config.dem, tiles, dir;
+                                          downsample=config.downsample,
+                                          maximum=config.critical_level_max)
+        merge_tiles_to_vrt(critical.files, joinpath(dir, "merged_critical.vrt"))
+    end
     if config.depth
         merge_tiles_to_vrt([joinpath(dir, "tile_$(lpad(t.index, 3, '0'))_depth.tif")
                             for t in tiles], joinpath(dir, "merged_depth.vrt"))

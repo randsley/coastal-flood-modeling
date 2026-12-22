@@ -1,15 +1,19 @@
 """Scenario files: TOML, shared with the Julia implementation."""
 
+import math
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .access import DETOUR_M, VEHICLE_DEPTH_M
+from .dem import NODATA_FILL
+from .flood import CRITICAL_LEVEL_MAX_M
 
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 KEYS = {
-    "": {"dem", "bounds", "output", "html_maps", "depth", "downsample"},
+    "": {"dem", "bounds", "output", "html_maps", "depth", "downsample",
+         "critical_level", "critical_level_max"},
     "scenario": {"tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
                  "tide_source", "surge_source", "slr_reference"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
@@ -68,6 +72,8 @@ class Config:
     detour: float = DETOUR_M
     level_zh: float | None = None
     sources: dict = field(default_factory=dict)
+    critical_level: bool = False
+    critical_level_max: float = CRITICAL_LEVEL_MAX_M
 
 
 def load_config(path):
@@ -140,6 +146,10 @@ def load_config(path):
         slr = float(required("scenario", "slr"))
     sources = {part: scenario[key] for key, part in SOURCE_KEYS.items()
                if key in scenario}
+    maximum = float(top.get("critical_level_max", CRITICAL_LEVEL_MAX_M))
+    if not (math.isfinite(maximum) and maximum < NODATA_FILL):
+        raise ValueError(f"{path}: critical_level_max must be finite and below "
+                         f"{NODATA_FILL}")
 
     return Config(
         dem=path.parent / required("", "dem"),
@@ -174,4 +184,6 @@ def load_config(path):
         detour=float(access.get("detour", DETOUR_M)),
         level_zh=None if level is None else float(level),
         sources=sources,
+        critical_level=bool(top.get("critical_level", False)),
+        critical_level_max=maximum,
     )

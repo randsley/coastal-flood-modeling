@@ -3,7 +3,8 @@
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 const CONFIG_KEYS = Dict(
-    "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample"],
+    "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample",
+           "critical_level", "critical_level_max"],
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
                    "tide_source", "surge_source", "slr_reference"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
@@ -61,6 +62,8 @@ struct Config
     detour::Float64
     level_zh::Union{Nothing,Float64}
     sources::Dict{String,String}
+    critical_level::Bool
+    critical_level_max::Float64
 end
 
 
@@ -135,6 +138,9 @@ function load_config(path::AbstractString)
     end
     sources = Dict{String,String}(part => scenario[key]
                                   for (key, part) in SOURCE_KEYS if haskey(scenario, key))
+    level_max = Float64(get(top, "critical_level_max", CRITICAL_LEVEL_MAX_M))
+    isfinite(level_max) && level_max < NODATA_FILL || throw(ArgumentError(
+        "$path: critical_level_max must be finite and below $NODATA_FILL"))
 
     return Config(
         joinpath(folder, required("", "dem")),
@@ -167,5 +173,7 @@ function load_config(path::AbstractString)
         get(access, "detour", DETOUR_M),
         level === nothing ? nothing : Float64(level),
         sources,
+        get(top, "critical_level", false),
+        level_max,
     )
 end

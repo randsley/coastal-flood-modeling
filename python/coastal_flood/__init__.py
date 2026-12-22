@@ -38,7 +38,7 @@ from .exposure import (
     save_buildings_gpkg,
     save_class_table,
 )
-from .flood import connected_flood
+from .flood import connected_flood, critical_level
 from .impact import save_impact_map
 from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
@@ -71,7 +71,7 @@ __all__ = [
     "CLASS_BASELINE", "CLASS_DRY", "CLASS_NEW", "Config", "DEPTH_BAND_EDGES_M",
     "DEPTH_BAND_LABELS", "depth_band_index", "depth_statistics",
     "save_depth_geotiff", "static_depth", "tile_borders",
-    "Tile", "TileBorders", "compute_thresholds", "connected_flood",
+    "Tile", "TileBorders", "compute_thresholds", "connected_flood", "critical_level",
     "create_index_map", "create_tiles", "crop_to_core", "load_config",
     "merge_tiles_to_vrt", "pixel_dimensions_m", "print_summary",
     "process_tiles", "read_dem_window", "run_config", "run_simulation_on_vrt",

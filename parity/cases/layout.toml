@@ -5,6 +5,8 @@ output = "../../output/parity/layout"
 bounds = [-8.7, 40.988, -8.684, 41.0]
 downsample = 1
 
+critical_level = true
+
 [scenario]
 tide_zh = 1.5
 surge = 0.0

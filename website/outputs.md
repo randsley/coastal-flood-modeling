@@ -5,7 +5,8 @@
 - **`depth.tif`**: single-band float32 depth in metres over newly inundated land; NoData (NaN) elsewhere, baseline water included.
 - **Projection**: WGS84 (EPSG:4326)
 - **Tags**: thresholds and areas, and in `depth.tif` the mean and maximum depth and the area of each band (`AREA_KM2_BAND_1` to `_4`). `FLOOD_THRESHOLD_NMM` and `BASELINE_THRESHOLD_NMM` are heights above the Cascais 1938 datum, the DEM's zero (NMM is its Portuguese name, not today's mean sea level). When the scenario names its sources, both rasters also carry `TIDE_SOURCE`, `SURGE_SOURCE` and `SLR_REFERENCE`, or, for a published total level, `LEVEL_SOURCE` and `WATER_LEVEL_ZH`
-- **Tiled runs**: `tile_NNN.tif` and `tile_NNN_depth.tif` per tile
+- **`critical_level.tif`**, with `critical_level = true`: float32, the lowest water level at which each pixel floods, in metres above the Cascais 1938 datum; NaN where the DEM has no data. A pixel floods at level `L` when its value is below `L`, for `L` up to the cut-off in the tag `CRITICAL_LEVEL_MAX_M` (default 10 m); pixels at the cut-off flood at that level or higher. See [Method](method.md#critical-level-every-water-level-at-once). In QGIS, the raster calculator expression `"critical_level@1" < 3.53` gives the flood at 3.53 m.
+- **Tiled runs**: `tile_NNN.tif`, `tile_NNN_depth.tif` and, with `critical_level = true`, `tile_NNN_critical.tif` per tile
 - **Use**: Professional GIS analysis in QGIS/ArcGIS
 
 ## Flood maps
@@ -52,7 +53,7 @@ Click a building, road or site for its figures. The page needs a connection for 
 The table of municipalities needs a census layer. Buildings outside every census section are counted under "All others". Municipality names come from OpenStreetMap (ODbL).
 
 ## Mosaics
-- **Merged tiles**: `merged.vrt` and `merged_depth.vrt`, single virtual datasets from all tiles
+- **Merged tiles**: `merged.vrt`, `merged_depth.vrt` and `merged_critical.vrt`, single virtual datasets from all tiles
 - **Efficient**: No data duplication, instant access
 - **No overlaps**: tiles are cropped to their cores first, so areas can be counted straight off the mosaic
 - **Use**: View entire simulation region in QGIS

@@ -127,7 +127,7 @@ end
 
 
 # A binary min-heap of (distance, vertex) pairs.
-function heap_push!(heap::Vector{Tuple{Float64,Int}}, item::Tuple{Float64,Int})
+function heap_push!(heap::Vector{T}, item::T) where {T}
     push!(heap, item)
     i = length(heap)
     while i > 1 && item < heap[i ÷ 2]
@@ -138,7 +138,7 @@ function heap_push!(heap::Vector{Tuple{Float64,Int}}, item::Tuple{Float64,Int})
     return heap
 end
 
-function heap_pop!(heap::Vector{Tuple{Float64,Int}})
+function heap_pop!(heap::Vector{T}) where {T}
     top, item = heap[1], pop!(heap)
     n = length(heap)
     n == 0 && return top

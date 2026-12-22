@@ -68,8 +68,12 @@ function source_window(ds, bounds::Tuple, downsample::Int)
     if downsample > 1
         width = max(downsample, (width ÷ downsample) * downsample)
         height = max(downsample, (height ÷ downsample) * downsample)
-        width = min(width, raster_w - col_off)
-        height = min(height, raster_h - row_off)
+        # Clipped at the raster's far edge: back to whole output pixels.
+        whole(n) = (n ÷ downsample) * downsample
+        width = min(width, whole(raster_w - col_off) > 0 ? whole(raster_w - col_off) :
+                           raster_w - col_off)
+        height = min(height, whole(raster_h - row_off) > 0 ? whole(raster_h - row_off) :
+                             raster_h - row_off)
     end
     return (col_off, row_off, width, height)
 end
@@ -96,6 +100,45 @@ function output_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
                 geotransform=[gt[1], gt[2] * downsample, 0.0,
                               gt[4], 0.0, gt[6] * downsample])
     end
+end
+
+
+"""
+    read_in_blocks(band, col_off, row_off, width, height, out_w, out_h)
+
+The window of `band`, decimated to `out_w` × `out_h` by nearest neighbour, read
+one block of the raster at a time, as a `Matrix{Float32}`.
+
+The WGS84 mosaic is a warped VRT. GDAL warps each of its blocks the same way
+every time, but a large request is warped in one piece with a reprojection
+approximated over the whole request, so the heights read for a place would
+depend on where the read starts. Reading whole blocks keeps them the same. The
+pixels kept are those GDAL's own decimated read keeps: the one at or after the
+middle of each block of `downsample` pixels.
+"""
+function read_in_blocks(band, col_off::Int, row_off::Int, width::Int, height::Int,
+                        out_w::Int, out_h::Int)
+    # 0-based source columns and rows of the output pixels.
+    cols = [col_off + floor(Int, (i + 0.5) * (width / out_w)) for i in 0:(out_w - 1)]
+    rows = [row_off + floor(Int, (j + 0.5) * (height / out_h)) for j in 0:(out_h - 1)]
+    block_w, block_h = ArchGDAL.blocksize(band)
+    raster_w, raster_h = ArchGDAL.width(band), ArchGDAL.height(band)
+    out = Matrix{Float32}(undef, out_w, out_h)
+    block = Matrix{Float32}(undef, block_w, block_h)
+    for row0 in (fld(rows[1], block_h) * block_h):block_h:rows[end]
+        in_rows = findall(r -> row0 <= r < row0 + block_h, rows)
+        isempty(in_rows) && continue
+        for col0 in (fld(cols[1], block_w) * block_w):block_w:cols[end]
+            in_cols = findall(c -> col0 <= c < col0 + block_w, cols)
+            isempty(in_cols) && continue
+            w, h = min(block_w, raster_w - col0), min(block_h, raster_h - row0)
+            part = w == block_w && h == block_h ? block : Matrix{Float32}(undef, w, h)
+            ArchGDAL.read!(band, part, col0, row0, w, h)
+            out[in_cols, in_rows] .= @view part[cols[in_cols] .- (col0 - 1),
+                                                rows[in_rows] .- (row0 - 1)]
+        end
+    end
+    return out
 end
 
 
@@ -134,8 +177,7 @@ function read_dem_window(vrt_path::String, bounds::Tuple; downsample::Integer=1)
         out_h = max(1, height ÷ downsample)
 
         band = ArchGDAL.getband(ds, 1)
-        buffer = Array{Float32}(undef, out_w, out_h)
-        ArchGDAL.read!(band, buffer, col_off, row_off, width, height)
+        buffer = read_in_blocks(band, col_off, row_off, width, height, out_w, out_h)
 
         nodata_value = ArchGDAL.getnodatavalue(band)
         if nodata_value === nothing
@@ -193,25 +235,12 @@ function pixel_dimensions_m(geotransform::Vector{Float64}, center_lat::Real)
 end
 
 
-"""
-    crop_to_core(mask, geotransform, core_bounds)
-
-Crop a tile result to its non-overlapping core extent.
-
-Tiles are computed with an overlap so flooding can propagate across their
-boundaries; counting the padded result would count the overlap strips twice.
-Cropping to the core makes every pixel of the region belong to exactly one
-tile.
-
-`mask` may be any matrix on the tile's grid, a depth for instance.
-
-Returns `(mask_core, geotransform_core, bounds_core)`.
-"""
-function crop_to_core(mask::AbstractMatrix, geotransform::Vector{Float64},
+# The pixels of an array of `sz` (columns, rows) that a tile's core covers, as
+# (col0, row0, col1, row1) from 0, the ends exclusive; see `crop_to_core`.
+function core_offsets(sz::Tuple{Int,Int}, geotransform::Vector{Float64},
                       core_bounds::Tuple)
-    nx, ny = size(mask)
+    nx, ny = sz
     c_min_lon, c_min_lat, c_max_lon, c_max_lat = core_bounds
-
     col_a = (c_min_lon - geotransform[1]) / geotransform[2]
     col_b = (c_max_lon - geotransform[1]) / geotransform[2]
     row_a = (c_max_lat - geotransform[4]) / geotransform[6]
@@ -229,8 +258,31 @@ function crop_to_core(mask::AbstractMatrix, geotransform::Vector{Float64},
     if col_end <= col_off || row_end <= row_off
         error("Core bounds $core_bounds fall outside the tile")
     end
+    return col_off, row_off, col_end, row_end
+end
 
+
+"""
+    crop_to_core(mask, geotransform, core_bounds)
+
+Crop a tile result to its non-overlapping core extent.
+
+Tiles are computed with an overlap so flooding can propagate across their
+boundaries; counting the padded result would count the overlap strips twice.
+Cropping to the core makes every pixel of the region belong to exactly one
+tile.
+
+`mask` may be any matrix on the tile's grid, a depth for instance.
+
+Returns `(mask_core, geotransform_core, bounds_core)`.
+"""
+function crop_to_core(mask::AbstractMatrix, geotransform::Vector{Float64},
+                      core_bounds::Tuple)
+    nx, ny = size(mask)
+    col_off, row_off, col_end, row_end = core_offsets(size(mask), geotransform,
+                                                      core_bounds)
     sliced = mask[(col_off + 1):col_end, (row_off + 1):row_end]
+
 
     gt_core = [
         geotransform[1] + col_off * geotransform[2],

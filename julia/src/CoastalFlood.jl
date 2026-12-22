@@ -32,7 +32,8 @@ export save_impact_map, save_report
 export read_buildings, save_buildings_gpkg, save_class_table
 export CLASS_BASELINE, CLASS_DRY, CLASS_NEW, DEPTH_BAND_EDGES_M, DEPTH_BAND_LABELS
 export Config, Tile, TileBorders
-export compute_thresholds, connected_flood
+export compute_thresholds, connected_flood, critical_level, critical_level_on_vrt
+export CRITICAL_LEVEL_MAX_M, process_critical_tiles, save_critical_geotiff
 export create_index_map, create_tiles, crop_to_core, depth_band, depth_statistics
 export load_config
 export merge_tiles_to_vrt, pixel_dimensions_m, plot_results, print_summary
@@ -47,6 +48,7 @@ include("simulation.jl")
 include("depth.jl")
 include("output.jl")
 include("tiling.jl")
+include("critical.jl")
 include("exposure.jl")
 include("sections.jl")
 include("access.jl")

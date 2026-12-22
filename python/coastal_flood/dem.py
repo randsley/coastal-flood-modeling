@@ -2,7 +2,6 @@
 
 import numpy as np
 import rasterio
-from rasterio.enums import Resampling
 from rasterio.transform import Affine
 from rasterio.windows import Window, from_bounds
 from rasterio.windows import bounds as window_bounds
@@ -53,8 +52,11 @@ def _source_window(src, bounds, downsample):
     if downsample > 1:
         width = max(downsample, (width // downsample) * downsample)
         height = max(downsample, (height // downsample) * downsample)
-        width = min(width, src.width - col_off)
-        height = min(height, src.height - row_off)
+        # Clipped at the raster's far edge: back to whole output pixels.
+        width = min(width, (src.width - col_off) // downsample * downsample
+                    or src.width - col_off)
+        height = min(height, (src.height - row_off) // downsample * downsample
+                     or src.height - row_off)
 
     return Window(col_off, row_off, width, height)
 
@@ -79,6 +81,40 @@ def output_window(vrt_path, bounds, downsample=1):
     return ((col0, row0, col0 + max(1, win.width // downsample),
              row0 + max(1, win.height // downsample)),
             Affine(t.a * downsample, 0.0, t.c, 0.0, t.e * downsample, t.f))
+
+
+def read_in_blocks(src, window, out_w, out_h):
+    """
+    Band 1 of `window`, decimated to (out_h, out_w) by nearest neighbour,
+    read one block of the raster at a time.
+
+    The WGS84 mosaic is a warped VRT. GDAL warps each of its blocks the same
+    way every time, but a large request is warped in one piece with a
+    reprojection approximated over the whole request, so the heights read for a
+    place would depend on where the read starts. Reading whole blocks keeps
+    them the same. The pixels kept are those GDAL's own decimated read keeps:
+    the one at or after the middle of each block of `downsample` pixels.
+    """
+    cols = window.col_off + np.floor(
+        (np.arange(out_w) + 0.5) * (window.width / out_w)).astype(np.int64)
+    rows = window.row_off + np.floor(
+        (np.arange(out_h) + 0.5) * (window.height / out_h)).astype(np.int64)
+    block_h, block_w = src.block_shapes[0]
+    out = np.empty((out_h, out_w), dtype=src.dtypes[0])
+    for row0 in range(rows[0] // block_h * block_h, rows[-1] + 1, block_h):
+        in_rows = np.flatnonzero((rows >= row0) & (rows < row0 + block_h))
+        if not in_rows.size:
+            continue
+        for col0 in range(cols[0] // block_w * block_w, cols[-1] + 1, block_w):
+            in_cols = np.flatnonzero((cols >= col0) & (cols < col0 + block_w))
+            if not in_cols.size:
+                continue
+            block = src.read(1, window=Window(
+                col0, row0, min(block_w, src.width - col0),
+                min(block_h, src.height - row0)))
+            out[np.ix_(in_rows, in_cols)] = block[np.ix_(rows[in_rows] - row0,
+                                                         cols[in_cols] - col0)]
+    return out
 
 
 def read_dem_window(vrt_path, bounds, downsample=1):
@@ -119,12 +155,7 @@ def read_dem_window(vrt_path, bounds, downsample=1):
         out_w = max(1, width // downsample)
         out_h = max(1, height // downsample)
 
-        arr = src.read(
-            1,
-            window=win,
-            out_shape=(out_h, out_w),
-            resampling=Resampling.nearest,
-        )
+        arr = read_in_blocks(src, win, out_w, out_h)
 
         corner = src.window_transform(win)
         transform = Affine(corner.a * (width / out_w), 0.0, corner.c,
@@ -158,20 +189,12 @@ def pixel_dimensions_m(transform, center_lat):
     return width_m, height_m, width_m * height_m
 
 
-def crop_to_core(mask, transform, core_bounds, nodata_mask=None):
+def core_offsets(shape, transform, core_bounds):
     """
-    Crop a tile result to its non-overlapping core extent.
-
-    Tiles are computed with an overlap so flooding can propagate across their
-    boundaries; counting the padded result would count the overlap strips
-    twice. Cropping to the core makes every pixel of the region belong to
-    exactly one tile.
-
-    Returns
-    -------
-    (mask_core, transform_core, bounds_core, nodata_core)
+    The pixels of an array of `shape` that a tile's core covers, as
+    (col0, row0, col1, row1), the ends exclusive; see `crop_to_core`.
     """
-    height, width = mask.shape
+    height, width = shape
     win = from_bounds(*core_bounds, transform=transform)
 
     # Half pixels always round up. Neighbouring tiles must make the same choice
@@ -186,6 +209,24 @@ def crop_to_core(mask, transform, core_bounds, nodata_mask=None):
 
     if col_end <= col_off or row_end <= row_off:
         raise ValueError(f"Core bounds {core_bounds} fall outside the tile")
+    return col_off, row_off, col_end, row_end
+
+
+def crop_to_core(mask, transform, core_bounds, nodata_mask=None):
+    """
+    Crop a tile result to its non-overlapping core extent.
+
+    Tiles are computed with an overlap so flooding can propagate across their
+    boundaries; counting the padded result would count the overlap strips
+    twice. Cropping to the core makes every pixel of the region belong to
+    exactly one tile.
+
+    Returns
+    -------
+    (mask_core, transform_core, bounds_core, nodata_core)
+    """
+    col_off, row_off, col_end, row_end = core_offsets(mask.shape, transform,
+                                                      core_bounds)
 
     sliced = mask[row_off:row_end, col_off:col_end]
     transform_core = Affine(

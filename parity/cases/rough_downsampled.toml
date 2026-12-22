@@ -5,6 +5,9 @@ output = "../../output/parity/rough_downsampled"
 bounds = [-8.69537, 40.97213, -8.66421, 40.99813]
 downsample = 3
 
+critical_level = true
+critical_level_max = 4.0
+
 [scenario]
 tide_zh = 3.8
 surge = 0.6

@@ -116,6 +116,24 @@ Two things go wrong if a region is simply chopped into tiles:
 
 A tiled run thus reproduces a single-pass run pixel for pixel; this is asserted by the test suites. It reads every tile twice, but holds only one in memory at a time.
 
+## Critical level: every water level at once
+
+The flood above answers one water level at a time. The **critical level** of a pixel is the lowest water level at which it floods: over every path from a water source to the pixel, take the highest ground on the path, and keep the lowest of these. It is a morphological reconstruction by erosion, computed with scikit-image in Python and with a priority queue in Julia, which give identical rasters. The sources are those of the flood above: the edge of the region, and ground next to NoData outside the DEM's coverage.
+
+A pixel floods at water level `L`, above the datum, exactly when its critical level is below `L`, so one raster gives the extent for any level:
+
+```
+flooded at L     = critical_level < L        (L above the Cascais 1938 datum)
+newly inundated  = critical_level < L_scenario  AND NOT  critical_level < L_baseline
+```
+
+which is what `connected_flood` and the classified raster give, pixel for pixel. Set `critical_level = true` in a scenario file to write it (see [Output files](outputs.md#geotiff-files)).
+
+- **The cut-off.** Ground that floods only at `critical_level_max` (default 10 m above the datum) or higher is written as that value, so that high ground compresses well. It is a storage choice, not a physical value: thresholds up to it are exact, and 10 m is over twice the highest published total water level on [Reference levels](reference-levels.md). Above it the raster says only "this level or higher".
+- **What it leaves out.** It is the extent of a level held still: no waves, no flow over time, and the same level along the whole coast. It follows the DEM only, so a `water_mask` polygon for today's water is not part of it.
+- **Tiles.** Each tile is computed on its core grown by one pixel, so that any two neighbouring pixels are together in some tile. The pixels a tile shares with its neighbours start at the lowest level any of them has found there, and tiles are computed again until no shared level falls. The result equals a single pass over the region, pixel for pixel; the test suites and the parity check assert it. Only one tile and the shared strips are in memory.
+- **Memory.** scikit-image needs about 100 bytes a pixel, so the Python version is for windows of a few tens of millions of pixels: run large regions in tiles. See [Large regions](tiling.md#critical-level).
+
 ## Resolution
 
 `downsample=n` reads every n-th pixel through GDAL's nearest-neighbour decimation, exactly the same call in both languages. The full Caminha→Aveiro region is 3.5 × 10¹⁰ pixels at 50 cm, which does not fit in memory, so it is run at `downsample=4` (~2 m). Single regions such as Espinho run at native 50 cm. Resolution affects the figures: finer grids resolve narrow channels and small low-lying parcels, so the net area is not resolution-independent — always quote the resolution with the number.

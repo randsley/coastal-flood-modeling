@@ -175,3 +175,74 @@ function dilate_one_pixel(mask::AbstractMatrix{Bool})
     @views out[:, 1:end-1] .|= shifted[:, 2:end]
     return out
 end
+
+
+"""
+    critical_level(dem; nodata_mask=nothing, border_allowed=nothing,
+                   nodata_border_allowed=nothing, seed_levels=nothing)
+
+The lowest water level at which each pixel floods.
+
+For every pixel this is the lowest, over all paths from a water source, of the
+highest ground on the path: a morphological reconstruction by erosion, computed
+here with a priority queue. Thresholding it gives [`connected_flood`](@ref) for
+any level: `critical_level(dem; nodata_mask=m) .< Float32(L)` equals
+`connected_flood(dem, L; nodata_mask=m)`. The sources are those of
+[`flood_sources`](@ref), whatever their height.
+
+`seed_levels`, when given, holds known upper bounds of the result, `Inf` where
+there is none: a tile's pixels shared with its neighbours, from their results.
+They act as sources at that level.
+
+Returns a `Matrix{Float32}` in the datum of `dem`, `Inf` everywhere if there is
+no source at all. NoData pixels get a value too: mask them afterwards.
+"""
+function critical_level(dem::AbstractMatrix{Float32};
+                        nodata_mask=nothing,
+                        border_allowed=nothing,
+                        nodata_border_allowed=nothing,
+                        seed_levels=nothing)
+    if ndims(dem) != 2 || minimum(size(dem)) < 3
+        error("DEM must be 2D and at least 3x3 pixels, got $(size(dem))")
+    end
+    sources = flood_sources(dem, Inf32; nodata_mask, border_allowed,
+                            nodata_border_allowed)
+    level = fill(Inf32, size(dem))
+    heap = Tuple{Float32,Int}[]
+    for i in eachindex(dem)
+        s = sources[i] ? dem[i] : Inf32
+        if seed_levels !== nothing
+            s = min(s, max(Float32(seed_levels[i]), dem[i]))
+        end
+        if isfinite(s)
+            level[i] = s
+            heap_push!(heap, (s, i))
+        end
+    end
+    flood_levels!(level, heap, dem)
+    return level
+end
+
+# Lower `level` from the pixels in `heap` outwards: each neighbour floods at the
+# higher of the level that reaches it and its own ground.
+function flood_levels!(level::Matrix{Float32}, heap::Vector{Tuple{Float32,Int}},
+                       dem::AbstractMatrix{Float32})
+    nx, ny = size(dem)
+    linear = LinearIndices(dem)
+    while !isempty(heap)
+        v, i = heap_pop!(heap)
+        v > level[i] && continue        # superseded by a lower level
+        x, y = Tuple(CartesianIndices(dem)[i])
+        for (dx, dy) in EDGES_AND_CORNERS
+            a, b = x + dx, y + dy
+            (1 <= a <= nx && 1 <= b <= ny) || continue
+            j = linear[a, b]
+            w = max(v, dem[j])
+            if w < level[j]
+                level[j] = w
+                heap_push!(heap, (w, j))
+            end
+        end
+    end
+    return level
+end
