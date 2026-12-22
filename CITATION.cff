@@ -6,18 +6,21 @@ authors:
   - family-names: "Randsley"
     given-names: "Nigel"
     email: "nigel.randsley@protonmail.com"
+    affiliation: "Independent Researcher"
     orcid: "https://orcid.org/0000-0001-5291-8938"
 repository-code: "https://github.com/randsley/coastal-flood-modeling"
-url: "https://github.com/randsley/coastal-flood-modeling"
+url: "https://randsley.github.io/coastal-flood-modeling/"
 doi: "10.5281/zenodo.18186744"
-abstract: "High-resolution coastal flood modeling for Portuguese coastal zones using 50cm Digital Elevation Models (DEMs) from DGT (Direção-Geral do Território). Implements connected morphological flooding algorithms to simulate coastal inundation under various sea level rise scenarios. Features dual Python and Julia implementations with tiling support for large coastal regions."
+abstract: "Coastal flood simulation for Portugal on the 50 cm LiDAR terrain models of the Direção-Geral do Território (DGT). Floods land below a chosen water level (tide, storm surge and sea-level rise) when it is connected to the sea, with tiling for regions of several billion pixels. Estimates the impact: flooded buildings and their damage (JRC depth-damage functions for Portugal, in 2025 euros), affected residents from the 2021 census, critical sites, and homes cut off from fire stations by flooded roads. Writes GeoTIFFs, an interactive impact map and a two-page scenario report in Portuguese and English. Implemented as a Python package and a Julia package that give identical results."
 keywords:
   - coastal flooding
   - flood modeling
   - GIS
   - digital elevation model
   - DEM
-  - morphological reconstruction
+  - flood impact
+  - flood damage
+  - emergency access
   - sea level rise
   - climate adaptation
   - hydrological connectivity
@@ -28,20 +31,55 @@ keywords:
   - rasterio
   - GDAL
 license: MIT
-version: 2.0.1
-date-released: "2026-10-27"
+version: 3.0.0
+date-released: "2026-12-22"
 references:
   - type: data
     title: "Digital Elevation Model (50cm resolution)"
     authors:
       - name: "Direção-Geral do Território (DGT)"
     abstract: "High-resolution Digital Elevation Models for Portugal"
+  - type: data
+    title: "Censos 2021: Base Geográfica de Referenciação de Informação (BGRI 2021)"
+    authors:
+      - name: "Instituto Nacional de Estatística (INE)"
+    year: 2021
+    abstract: "Residents and buildings per census subsection"
+  - type: data
+    title: "Carta de Uso e Ocupação do Solo (COS 2025)"
+    authors:
+      - name: "Direção-Geral do Território (DGT)"
+    abstract: "Land use, for buildings without a mapped use"
+  - type: data
+    title: "OpenStreetMap"
+    authors:
+      - name: "OpenStreetMap contributors"
+    url: "https://www.openstreetmap.org/"
+    abstract: "Buildings, roads, fire stations and other critical sites (ODbL)"
+  - type: report
+    title: "Global flood depth-damage functions: Methodology and the database with guidelines"
+    authors:
+      - family-names: "Huizinga"
+        given-names: "Jan"
+      - family-names: "de Moel"
+        given-names: "Hans"
+      - family-names: "Szewczyk"
+        given-names: "Wojciech"
+    institution:
+      name: "Joint Research Centre, European Commission"
+    year: 2017
+    doi: "10.2760/16510"
+    abstract: "Depth-damage curves and maximum damage values for Portugal (EUR 28552 EN)"
   - type: software
     title: "SciPy"
+    authors:
+      - name: "The SciPy community"
     repository-code: "https://github.com/scipy/scipy"
     abstract: "Connected-component labelling in the Python implementation"
   - type: software
     title: "ArchGDAL.jl"
+    authors:
+      - name: "ArchGDAL.jl contributors"
     repository-code: "https://github.com/yeesian/ArchGDAL.jl"
     abstract: "Raster input and output in the Julia implementation"
   - type: article
