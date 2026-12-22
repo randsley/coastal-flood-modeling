@@ -186,7 +186,10 @@ if (access) rows.push(['Road closed to emergency vehicles', access.road_km_close
 const results = facts('', rows);
 results.append(el('p', {}, `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. ` +
   'The depth assumes the water stays at its peak, so these figures are upper bounds. ' +
-  'Residents are estimates. Buildings missing from OpenStreetMap are not counted.'));
+  'Residents are estimates. Buildings missing from OpenStreetMap are not counted.' +
+  (access && t.residents_affected !== null
+    ? ` Residents cut off from cars are the least certain figure: many roads lie close to the ${access.depth_limits_m.car} m limit for cars, ` +
+      'so a few centimetres of terrain open or close them.' : '')));
 const hit = (data.sites || []).filter(s => s.status === 'flooded' || s.status === 'cut_off');
 if (hit.length) {
   const list = el('ul');

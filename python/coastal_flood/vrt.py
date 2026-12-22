@@ -1,6 +1,19 @@
 """Build the input mosaic from a folder of DEM tiles."""
 
+import math
 from pathlib import Path
+
+#: Pixel size of the WGS84 mosaic, in degrees: about 0.50 m north-south and
+#: 0.38 m east-west at 41 degrees N, close to the 50 cm of the DGT tiles. It is
+#: fixed so that the grid does not depend on which tiles are in the folder.
+PIXEL_DEG = 4.5e-6
+
+#: The mosaic's corners fall on multiples of this many pixels of a grid that
+#: starts at 0 degrees, so that reading every n-th pixel, for any n that divides
+#: it (downsample 1, 2, 4, 8 ...), picks the same pixels whichever tiles are
+#: present. Otherwise adding tiles moves the grid and every figure moves a
+#: little with it: the residents cut off from cars changed by 13% that way.
+ALIGN_PIXELS = 64
 
 
 def build_vrt(dem_folder, output_folder="."):
@@ -49,10 +62,31 @@ def build_vrt(dem_folder, output_folder="."):
         Path(mosaic).unlink(missing_ok=True)
         raise RuntimeError(f"GDAL left {len(skipped)} of {len(dem_files)} tiles "
                            f"out of the mosaic, starting with {skipped[0]}")
-    dataset = gdal.Warp(wgs84, mosaic, format="VRT", dstSRS="EPSG:4326")
+    # GDAL's own choice of pixel size and corner depends on the mosaic's extent.
+    # Take the extent from it, then put the corners on the fixed grid.
+    first = gdal.Warp("", mosaic, format="VRT", dstSRS="EPSG:4326")
+    x0, dx, _, y1, _, dy = first.GetGeoTransform()
+    x1, y0 = x0 + dx * first.RasterXSize, y1 + dy * first.RasterYSize
+    first = None  # noqa: F841
+    dataset = gdal.Warp(wgs84, mosaic, format="VRT", dstSRS="EPSG:4326",
+                        outputBounds=aligned_bounds((x0, y0, x1, y1)),
+                        xRes=PIXEL_DEG, yRes=PIXEL_DEG)
     dataset = None  # noqa: F841
     print(f"✓ Wrote {mosaic} and {wgs84}")
     return wgs84
+
+
+def aligned_bounds(bounds, pixel=PIXEL_DEG, align=ALIGN_PIXELS):
+    """
+    (west, south, east, north) widened to whole blocks of `align` pixels on
+    the grid of `pixel` degrees that starts at 0 degrees.
+    """
+    block = pixel * align
+    west, south, east, north = bounds
+    # Counted in whole blocks, so the corners are the same numbers every time.
+    w, s = math.floor(west / block), math.floor(south / block)
+    e, n = math.ceil(east / block), math.ceil(north / block)
+    return (w * block, s * block, e * block, n * block)
 
 
 def _epsg(gdal, path):
