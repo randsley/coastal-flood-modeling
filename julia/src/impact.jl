@@ -150,6 +150,9 @@ end
 
 
 rounded(v::Real, digits::Int=1) = isfinite(v) ? round(Float64(v); digits) : nothing
+# A figure the page rounds itself, such as residents. Rounding it here as well
+# would round twice: 23.46 would become 23.5 and then 24.
+unrounded(v::Real) = isfinite(v) ? Float64(v) : nothing
 latlon((x, y)) = [round(y; digits=6), round(x; digits=6)]
 
 
@@ -205,7 +208,7 @@ function impact_data(records, depth_path, exposure, scenario;
             "damage_eur" => rounded(exposure["damage_eur"], 0),
             "price_year" => exposure["price_year"],
             "residents_affected" => sections === nothing ? nothing :
-                                    rounded(sections["residents_affected"])),
+                                    unrounded(sections["residents_affected"])),
         "depth" => images, "buildings" => buildings,
         "water" => mask_path === nothing ? nothing : water_images(mask_path),
         "access" => nothing, "roads" => nothing, "sites" => nothing)
@@ -213,10 +216,11 @@ function impact_data(records, depth_path, exposure, scenario;
         summary = access["summary"]
         data["access"] = Dict{String,Any}(
             "depth_limits_m" => summary["depth_limits_m"], "detour_m" => summary["detour_m"],
-            (name => rounded(summary[name]) for name in (
+            (name => unrounded(summary[name]) for name in (
                 "residents_cut_off_emergency", "residents_cut_off_dry_emergency",
-                "residents_cut_off_car", "road_km_closed_emergency",
-                "road_km_closed_car"))...)
+                "residents_cut_off_car"))...,
+            (name => rounded(summary[name]) for name in (
+                "road_km_closed_emergency", "road_km_closed_car"))...)
         data["roads"] = road_lines(access["roads"])
         data["sites"] = [Dict{String,Any}(
             "name" => s["name"], "category" => s["category"], "status" => s["status"],

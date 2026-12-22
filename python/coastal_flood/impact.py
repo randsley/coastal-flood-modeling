@@ -112,6 +112,15 @@ def number(value, digits=1):
     return round(float(value), digits) if math.isfinite(value) else None
 
 
+def unrounded(value):
+    """
+    A figure the page rounds itself, such as residents; None if it is not
+    finite. Rounding it here as well would round twice: 23.46 would become 23.5
+    and then 24.
+    """
+    return float(value) if math.isfinite(value) else None
+
+
 def _road_lines(roads):
     """Join consecutive steps closed to the same vehicles into one line."""
     lines = []
@@ -166,8 +175,8 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
             "buildings_affected": exposure["buildings_affected"],
             "damage_eur": number(exposure["damage_eur"], 0),
             "price_year": exposure["price_year"],
-            "residents_affected": (
-                None if sections is None else number(sections["residents_affected"])),
+            "residents_affected": (None if sections is None
+                                   else unrounded(sections["residents_affected"])),
         },
         "depth": images, "buildings": buildings,
         "water": None if mask_path is None else water_images(mask_path),
@@ -178,10 +187,11 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
         data["access"] = {
             "depth_limits_m": summary["depth_limits_m"],
             "detour_m": summary["detour_m"],
-            **{name: number(summary[name]) for name in (
+            **{name: unrounded(summary[name]) for name in (
                 "residents_cut_off_emergency", "residents_cut_off_dry_emergency",
-                "residents_cut_off_car", "road_km_closed_emergency",
-                "road_km_closed_car")}}
+                "residents_cut_off_car")},
+            **{name: number(summary[name]) for name in (
+                "road_km_closed_emergency", "road_km_closed_car")}}
         data["roads"] = _road_lines(access["roads"])
         data["sites"] = [{
             "name": s["name"], "category": s["category"], "status": s["status"],

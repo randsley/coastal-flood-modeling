@@ -233,7 +233,7 @@ def test_run_config_writes_the_access_outputs(tmp_path):
     assert report["totals"]["new_km2"] == pytest.approx(
         meta["flooded_area_new_km2"], abs=0.0005)
     assert report["access"]["residents_cut_off"] == pytest.approx(
-        meta["access"]["residents_cut_off_emergency"], abs=0.05)
+        meta["access"]["residents_cut_off_emergency"], rel=1e-12)
     assert sum(s["flooded"] + s["cut_off"] for s in report["sites"]) > 0
     assert sum(m["buildings_affected"] for m in report["municipalities"]) > 0
     with open(out / "sites.csv", newline="", encoding="utf-8") as f:
@@ -253,12 +253,14 @@ def test_municipalities_gather_their_sections():
                {"anchor": (-8.6, 40.8), "flooded_pixels": 3},
                {"anchor": (0.0, 0.0), "flooded_pixels": 0}]
     sections = [section("01050100101", 1, 10.0, [0, 2]),
-                section("01050100102", 1, 5.0, [1]),
+                section("01050100102", 1, 4.96, [1]),
                 section("01100100101", 0, 0.0, []),
                 section("99990100101", 1, 40.0, [1])]
     rows = municipality_rows(records, sections)
     assert [r["name"] for r in rows] == ["9999", "Aveiro"]  # Ílhavo is unaffected
-    assert rows[1]["buildings_affected"] == 2 and rows[1]["residents_affected"] == 15
+    assert rows[1]["buildings_affected"] == 2
+    # Not rounded here: the page rounds residents once, for display.
+    assert rows[1]["residents_affected"] == pytest.approx(14.96)
     assert (rows[1]["lon"], rows[1]["lat"]) == pytest.approx((-8.65, 40.7))
     assert rows[1]["residents_cut_off"] is None
     access = {"sections": [{"residents_cut_off_emergency": v} for v in (0, 0, 7, 0)]}
