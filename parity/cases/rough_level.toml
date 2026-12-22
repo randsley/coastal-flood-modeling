@@ -1,0 +1,25 @@
+# The scenario of rough.toml given as a published total water level, with
+# its source; the rasters must match rough.toml's.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_level"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+downsample = 1
+
+[scenario]
+level_zh = 5.53
+level_source = "Parity test: the 3.8 + 0.6 + 1.13 m of rough.toml as one total"
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.8
+
+[exposure]
+buildings = "../dems/rough_buildings.geojson"
+census = "../dems/rough_sections.geojson"
+landuse = "../dems/rough_landuse.geojson"
+
+[access]
+network = "../dems/rough_roads.geojson"
+sites = "../dems/rough_sites.csv"
+detour = 300.0

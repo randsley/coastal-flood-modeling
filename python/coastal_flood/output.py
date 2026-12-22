@@ -60,9 +60,29 @@ def save_flood_geotiff(flood_mask, transform, metadata, output_file, compress=Tr
             AREA_NEW_KM2=f"{metadata['flooded_area_new_km2']:.6f}",
             AREA_BASELINE_KM2=f"{metadata['baseline_area_km2']:.6f}",
             AREA_GROSS_KM2=f"{metadata['flooded_area_gross_km2']:.6f}",
+            **source_tags(metadata),
         )
         dst.set_band_description(1, 'flood class')
     print(f"✓ Saved to: {output_file}")
+
+
+#: GeoTIFF tag for the source of each part of the level.
+SOURCE_TAGS = {"tide": "TIDE_SOURCE", "surge": "SURGE_SOURCE",
+               "slr": "SLR_REFERENCE", "level": "LEVEL_SOURCE"}
+
+
+def source_tags(metadata):
+    """
+    Tags for the sources of the levels, if the scenario gives any. A published
+    total water level also gets WATER_LEVEL_ZH, since the tags then have no tide,
+    surge and rise to add up. Heights are in metres; NMM, in the threshold tags,
+    is the DEM's Cascais 1938 datum.
+    """
+    sources = metadata.get("sources") or {}
+    tags = {SOURCE_TAGS[part]: text for part, text in sources.items()}
+    if "level" in sources:
+        tags["WATER_LEVEL_ZH"] = f"{metadata['total_water_level']:.3f}"
+    return tags
 
 
 def save_depth_geotiff(depth, transform, metadata, output_file, compress=True):
@@ -104,6 +124,7 @@ def save_depth_geotiff(depth, transform, metadata, output_file, compress=True):
     }
     for i, km2 in enumerate(metadata["depth_band_km2"], start=1):
         tags[f"AREA_KM2_BAND_{i}"] = f"{km2:.6f}"
+    tags.update(source_tags(metadata))
 
     with rasterio.open(output_file, 'w', **profile) as dst:
         dst.write(depth.astype(np.float32), 1)
@@ -200,6 +221,10 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
             floodOverlay.bindPopup("{popup}");
         """
 
+    levels_text = (f'Total water level: {metadata["total_water_level"]}m (ZH)'
+                   if "level" in (metadata.get("sources") or {}) else
+                   f'Tide: {metadata["tide_zh"]}m + Surge: {metadata["surge"]}m '
+                   f'+ SLR: {metadata["slr"]}m')
     html_content = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -283,7 +308,7 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
                 '<b>Gross below water level:</b> {metadata["flooded_area_gross_km2"]:.3f} km²<br>' +
                 '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                 '<hr>' +
-                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m (ZH) → {metadata["flood_threshold"]:.2f} m (NMM)<br>' +
+                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m (ZH) → {metadata["flood_threshold"]:.2f} m (NMM, the Cascais 1938 datum)<br>' +
                 '<b>Baseline TWL:</b> {metadata["baseline_water_level"]:.2f} m (ZH) → {metadata["baseline_threshold"]:.2f} m (NMM)<br>' +
                 '<b>New / baseline pixels:</b> {metadata["pixels_new"]:,} / {metadata["pixels_baseline"]:,}<br>' +
                 '<small>Pixel size: {metadata["pixel_size_m"][0]:.2f}m × {metadata["pixel_size_m"][1]:.2f}m' +
@@ -318,7 +343,7 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
         map.fitBounds(floodBounds);
     </script>
     <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; background: white; padding: 5px; border-radius: 3px; font-size: 10px;">
-        Generated with Python + Rasterio | Tide: {metadata["tide_zh"]}m + Surge: {metadata["surge"]}m + SLR: {metadata["slr"]}m
+        Generated with Python + Rasterio | {levels_text}
         | Baseline: {metadata["baseline_tide_zh"]}m (ZH), {metadata["baseline_source"]}
     </div>
 </body>

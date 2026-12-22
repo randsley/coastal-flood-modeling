@@ -11,6 +11,9 @@ tide_zh = 3.8
 surge = 0.6
 slr = 1.13
 datum_offset = 2.0
+tide_source = "Origin not recorded. Not the highest astronomical tide at Leixões, which is 3.95 m ZH (Luís et al. 2022, Table 1)"
+surge_source = "Origin not recorded. Close to the 50-year surge at Cascais, 0.62 m; at Viana do Castelo it is 0.75 m (Antunes, Rocha & Catita 2019, Table 1)"
+slr_reference = "Antunes (2019), J. Mar. Sci. Eng. 7, 61: 2100, extrapolated from the Cascais tide gauge, 1.14 m above the Cascais 1938 datum"
 
 [tiles]
 size = 0.15       # degrees, about 16.5 km

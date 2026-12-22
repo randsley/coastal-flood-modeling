@@ -5,7 +5,7 @@ hide:
 
 # Espinho, live
 
-The impact map of the Espinho scenario at 50 cm: highest astronomical tide, a 0.6 m surge and 1.13 m of sea-level rise. Click a building, road or site for its figures, and use the button at the top left to change layers.
+The impact map of the Espinho scenario at 50 cm: a 3.8 m tide, a 0.6 m surge and 1.13 m of sea-level rise, or 3.53 m above the Cascais 1938 datum. Click a building, road or site for its figures, and use the button at the top left to change layers.
 
 <iframe src="espinho.html" title="Flood impact map of Espinho" style="width:100%;height:75vh;border:1px solid #c4cbd1" loading="lazy"></iframe>
 

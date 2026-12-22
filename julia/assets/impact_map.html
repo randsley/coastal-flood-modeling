@@ -184,7 +184,13 @@ if (access && t.residents_affected !== null)
             ['Residents cut off from cars', integer(access.residents_cut_off_car)]);
 if (access) rows.push(['Road closed to emergency vehicles', access.road_km_closed_emergency.toFixed(1) + ' km']);
 const results = facts('', rows);
-results.append(el('p', {}, `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. ` +
+const SOURCE_NAMES = {tide: 'tide', surge: 'surge', slr: 'sea-level rise', level: 'water level'};
+const sources = Object.keys(SOURCE_NAMES).filter(k => sc.sources && k in sc.sources)
+  .map(k => `${SOURCE_NAMES[k]}: ${sc.sources[k]}`);
+results.append(el('p', {}, (sc.level_zh != null
+    ? `Total water level ${sc.level_zh} m above chart datum (ZH). `
+    : `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. `) +
+  (sources.length ? `Sources: ${sources.join('; ')}. ` : '') +
   'The depth assumes the water stays at its peak, so these figures are upper bounds. ' +
   'Residents are estimates. Buildings missing from OpenStreetMap are not counted.' +
   (access && t.residents_affected !== null

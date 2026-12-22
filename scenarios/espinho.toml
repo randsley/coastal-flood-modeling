@@ -12,14 +12,28 @@ downsample = 1                          # n reads every n-th pixel
 html_maps = true
 depth = true                            # also write depth.tif, the static flood depth
 
+# The scenario of the published figures: 3.8 + 0.6 + 1.13 - 2.0 = 3.53 m above the
+# Cascais 1938 datum. It stays as it is until the figures are recomputed; the
+# *_source keys say what is known of each value. website/reference-levels.md
+# has published levels to compare it with, and the other espinho_*.toml files
+# use some of them.
+#
+# Instead of tide_zh, surge and slr, a scenario can give a published total
+# water level as level_zh, with level_source; see espinho_total_aveiro.toml.
+
 [scenario]
-tide_zh = 3.8        # highest astronomical tide, above Hydrographic Zero
-surge = 0.6          # 50-year storm surge
-slr = 1.13           # sea-level rise, 2100
-datum_offset = 2.0   # Hydrographic Zero to the DEM datum, Viana/Aveiro zone
+tide_zh = 3.8        # tide, above Hydrographic Zero (ZH, chart datum)
+surge = 0.6          # storm surge
+slr = 1.13           # sea-level rise, counted from the Cascais 1938 datum
+datum_offset = 2.0   # ZH to the DEM datum (Cascais 1938), Viana/Aveiro zone
+tide_source = "Origin not recorded. Not the highest astronomical tide at Leixões, which is 3.95 m ZH (Luís et al. 2022, Table 1)"
+surge_source = "Origin not recorded. Close to the 50-year surge at Cascais, 0.62 m; at Viana do Castelo it is 0.75 m (Antunes, Rocha & Catita 2019, Table 1)"
+slr_reference = "Antunes (2019), J. Mar. Sci. Eng. 7, 61: 2100, extrapolated from the Cascais tide gauge, 1.14 m above the Cascais 1938 datum"
 
 # Present-day water. Every key is optional: without this table the baseline is
-# the scenario's tide with no surge and no sea-level rise.
+# the scenario's tide with no surge and no sea-level rise. Raise it to today's
+# mean sea level with slr: 0.233 is the 2024 level at Cascais above the datum
+# (see website/method.md, which also says why 0.13 must not be added twice).
 #
 # [baseline]
 # tide_zh = 3.8

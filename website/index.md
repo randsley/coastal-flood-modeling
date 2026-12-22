@@ -7,14 +7,14 @@ Which land would the sea reach, how deep would the water be, and who would it af
 
 ## What it found
 
-Highest astronomical tide, a 50-year storm surge and 1.13 m of sea-level rise, or 3.53 m above mean sea level:
+A tide of 3.8 m, a storm surge of 0.6 m and 1.13 m of sea-level rise, or water at 3.53 m above the Cascais 1938 datum, the zero of the terrain heights:
 
 | Region | Newly flooded land |
 |---|---|
 | Espinho | 1.296 km² |
 | Caminha to Aveiro | 93.747 km², of which 90.4 km² in Portugal |
 
-These are upper bounds for this water level, because the water is assumed to stay at its peak. [Results](results.md) explains the figures and how firm they are.
+These are upper bounds for this water level, because the water is assumed to stay at its peak. [Results](results.md) explains the figures and how firm they are, and [Reference levels](reference-levels.md) compares the level with published ones.
 
 ## Quick start
 

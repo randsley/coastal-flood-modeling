@@ -170,7 +170,9 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
 
     data = {
         "bounds": bounds,
-        "scenario": {k: float(scenario[k]) for k in ("tide_zh", "surge", "slr")},
+        "scenario": {**{k: float(scenario[k]) for k in ("tide_zh", "surge", "slr")},
+                     "level_zh": scenario.get("level_zh"),
+                     "sources": dict(scenario.get("sources") or {})},
         "totals": {
             "buildings_affected": exposure["buildings_affected"],
             "damage_eur": number(exposure["damage_eur"], 0),
@@ -217,7 +219,8 @@ def save_impact_map(records, depth_path, exposure, scenario, path, sections=None
     exposure : dict
         The summary of `assess_buildings`.
     scenario : dict
-        tide_zh, surge and slr, in metres.
+        tide_zh, surge and slr, in metres; optionally level_zh, for a published
+        total water level, and sources (see `run_simulation_on_vrt`).
     path : str or Path
         HTML file to write. It loads Leaflet and the basemap from the web.
     sections : dict, optional

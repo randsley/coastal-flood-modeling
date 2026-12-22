@@ -29,6 +29,7 @@ nav:
   - Usage: usage.md
   - Large regions: tiling.md
   - Method: method.md
+  - Reference levels: reference-levels.md
   - Buildings, residents and access: impact.md
   - Output files: outputs.md
   - Results: results.md

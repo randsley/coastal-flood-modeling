@@ -226,6 +226,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                           downsample=1,
                           borders=None,
                           return_depth=False,
+                          sources=None,
                           verbose=True):
     """
     Run a coastal flood simulation and separate new inundation from water that
@@ -255,12 +256,13 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     bounds : tuple
         (min_lon, min_lat, max_lon, max_lat).
     datum_offset : float, optional
-        ZH to NMM offset (default 2.00 m for the Viana/Aveiro zone).
+        Hydrographic Zero to the DEM datum, Cascais 1938 ("NMM"); default
+        2.00 m, as on most of the Portuguese coast.
     baseline_tide_zh : float, optional
-        Tide level (ZH) defining present-day water. Defaults to `tide_zh`,
-        i.e. today's HAT.
+        Tide level (ZH) defining present-day water. Defaults to `tide_zh`.
     baseline_surge, baseline_slr : float, optional
-        Normally 0.0: the baseline is an astronomical tide, not a storm.
+        Normally no surge: the baseline is a tide, not a storm. `baseline_slr`
+        raises it to today's mean sea level, counted from the datum like `slr`.
     water_mask_path : str, optional
         GeoPackage/shapefile to use as the baseline instead of the DEM-derived
         mask. Optional; no polygon is required.
@@ -276,6 +278,11 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     return_depth : bool, optional
         Also return the static flood depth over newly inundated land (see
         `static_depth`), and add its statistics to the metadata.
+    sources : dict, optional
+        Where the levels come from, by part: "tide", "surge", "slr", or
+        "level" for a published total water level given as `tide_zh` with
+        `surge` and `slr` 0. Kept in the metadata and written to the GeoTIFF
+        tags; it does not change the result.
     verbose : bool, optional
 
     Returns
@@ -295,9 +302,9 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     -------
     >>> mask, transform, meta = run_simulation_on_vrt(
     ...     "portugal_coast_wgs84.vrt",
-    ...     3.8,   # HAT
-    ...     0.6,   # 50-year surge
-    ...     1.13,  # 2100 SLR
+    ...     3.8,   # tide, ZH
+    ...     0.6,   # surge
+    ...     1.13,  # sea-level rise
     ...     (-8.70, 40.95, -8.60, 41.03),
     ... )
     >>> meta["flooded_area_new_km2"]        # doctest: +SKIP
@@ -382,6 +389,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "baseline_threshold": baseline_threshold,
         "baseline_source": baseline_source,
         "downsample": downsample,
+        "sources": dict(sources or {}),
         "bounds_requested": tuple(bounds),
         "crs": crs,
         "transform": transform,

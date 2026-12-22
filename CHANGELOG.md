@@ -13,6 +13,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+### Added
+- **Published total water levels.** `[scenario]` takes `level_zh`, a total
+  level above Hydrographic Zero, with `level_source`, instead of `tide_zh`,
+  `surge` and `slr`. Giving both forms is an error, and with `level_zh`,
+  `baseline.tide_zh` is required. A total gives the same raster as the parts
+  that add up to it.
+- **Sources of the levels.** The optional text keys `tide_source`,
+  `surge_source` and `slr_reference` say where each part comes from. They are
+  written to the GeoTIFF tags (`TIDE_SOURCE`, `SURGE_SOURCE`, `SLR_REFERENCE`,
+  or `LEVEL_SOURCE` and `WATER_LEVEL_ZH` for a total) and shown on the report
+  and the maps; they do not change the result. Both files in `scenarios/` now
+  record what is known of their values.
+- **Reference levels** page on the website: today's mean sea level, the
+  highest tide at Leixões, storm surges, IPCC AR6 projections converted to the
+  datum, and the extreme total water levels of Antunes & Lemos (2025), with
+  sources and limits, and how the published scenario compares with them.
+- **Example scenarios** for Espinho at the published 100-year total levels for
+  2071–2100 under RCP8.5 at Aveiro and Viana do Castelo (the two ends of a
+  range), and with the AR6 SSP2-4.5 and SSP5-8.5 rises, all with today's water
+  raised to today's mean sea level.
+
+### Changed
+- **The datum is called by its name.** The report, README and website said
+  "above mean sea level" for heights above the Cascais 1938 datum, which lies
+  0.233 m below the mean sea level of 2024. They now say "above the Cascais
+  1938 datum" ("acima do datum Cascais 1938"); the method page explains the
+  datum, NMM and Hydrographic Zero, and how to raise today's water with
+  `baseline.slr` without counting the rise to 2000 twice. The 3.8 m tide of the
+  published scenario is no longer called the highest astronomical tide: its
+  origin was not recorded, and the highest tide at Leixões is 3.95 m. The
+  published figures are unchanged; they will be recomputed once, with the
+  levels changed together.
+
 ### Fixed
 - **The mosaic's grid moved whenever tiles were added.** `build-vrt` let GDAL
   choose the pixel size and corner of `portugal_coast_wgs84.vrt` from the

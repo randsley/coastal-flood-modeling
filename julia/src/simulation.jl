@@ -168,11 +168,13 @@ inflates the figure by an order of magnitude.
 - `bounds::Tuple`: `(min_lon, min_lat, max_lon, max_lat)`.
 
 # Keywords
-- `datum_offset::Real=2.00`: ZH to NMM offset (2.00 m for the Viana/Aveiro zone).
+- `datum_offset::Real=2.00`: Hydrographic Zero to the DEM datum, Cascais 1938
+  ("NMM"); 2.00 m on most of the Portuguese coast.
 - `baseline_tide_zh=nothing`: tide level (ZH) defining present-day water;
-  defaults to `tide_zh`, i.e. today's HAT.
-- `baseline_surge=0.0`, `baseline_slr=0.0`: normally zero, since the baseline is
-  an astronomical tide, not a storm.
+  defaults to `tide_zh`.
+- `baseline_surge=0.0`, `baseline_slr=0.0`: normally no surge, since the baseline
+  is a tide, not a storm. `baseline_slr` raises it to today's mean sea level,
+  counted from the datum like `slr`.
 - `water_mask_path=nothing`: GeoPackage/shapefile to use as the baseline instead
   of the DEM-derived mask. Optional; no polygon is required.
 - `water_polygon_is_land::Bool=false`: true if the polygon delineates land.
@@ -183,6 +185,10 @@ inflates the figure by an order of magnitude.
 - `return_depth::Bool=false`: also return the static flood depth over newly
   inundated land (see [`static_depth`](@ref)), and add its statistics to the
   metadata.
+- `sources=nothing`: where the levels come from, by part: "tide", "surge", "slr",
+  or "level" for a published total water level given as `tide_zh` with `surge`
+  and `slr` 0. Kept in the metadata and written to the GeoTIFF tags; it does not
+  change the result.
 - `verbose::Bool=true`
 
 # Returns
@@ -200,9 +206,9 @@ nothing new floods.
 ```julia
 mask, gt, meta = run_simulation_on_vrt(
     "portugal_coast_wgs84.vrt",
-    3.8,   # HAT
-    0.6,   # 50-year surge
-    1.13,  # 2100 SLR
+    3.8,   # tide, ZH
+    0.6,   # surge
+    1.13,  # sea-level rise
     (-8.70, 40.95, -8.60, 41.03),
 )
 meta["flooded_area_new_km2"]
@@ -219,6 +225,7 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                downsample::Integer=1,
                                borders=nothing,
                                return_depth::Bool=false,
+                               sources=nothing,
                                verbose::Bool=true)
 
     levels = compute_thresholds(tide_zh, surge, slr;
@@ -290,6 +297,8 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     end
     metadata["baseline_source"] = baseline_source
     metadata["downsample"] = Int(downsample)
+    metadata["sources"] = sources === nothing ? Dict{String,String}() :
+                          Dict{String,String}(sources)
     metadata["bounds_requested"] = bounds
     metadata["geotransform"] = window.geotransform
     metadata["crs"] = window.crs

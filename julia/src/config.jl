@@ -4,7 +4,8 @@
 # so that a misspelt setting cannot silently fall back to its default.
 const CONFIG_KEYS = Dict(
     "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample"],
-    "scenario" => ["tide_zh", "surge", "slr", "datum_offset"],
+    "scenario" => ["tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
+                   "tide_source", "surge_source", "slr_reference"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
     "tiles" => ["size", "overlap"],
     "exposure" => ["buildings", "layer", "census", "census_layer",
@@ -13,10 +14,21 @@ const CONFIG_KEYS = Dict(
 )
 
 
+# The optional text that says where each part of the scenario's level comes
+# from, by key in [scenario], and the part it describes.
+const SOURCE_KEYS = ("tide_source" => "tide", "surge_source" => "surge",
+                     "slr_reference" => "slr", "level_source" => "level")
+
+
 """
     Config
 
 The settings of a run; see `scenarios/` for commented examples.
+
+A scenario gives its level either as `tide_zh + surge + slr` or, for a published
+total water level, as `level_zh`. With `level_zh`, `tide_zh` holds that total and
+`surge` and `slr` are 0, so the level is the same number. `sources` maps "tide",
+"surge", "slr" or "level" to the text that says where the value comes from.
 """
 struct Config
     dem::String
@@ -47,6 +59,8 @@ struct Config
     emergency_depth::Float64
     car_depth::Float64
     detour::Float64
+    level_zh::Union{Nothing,Float64}
+    sources::Dict{String,String}
 end
 
 
@@ -92,6 +106,35 @@ function load_config(path::AbstractString)
     isempty(access) || !isempty(exposure) ||
         throw(ArgumentError("$path: [access] needs an [exposure] table"))
     water_mask = get(baseline, "water_mask", nothing)
+    scenario = tables["scenario"]
+    parts = [k for k in ("tide_zh", "surge", "slr") if haskey(scenario, k)]
+    level = get(scenario, "level_zh", nothing)
+    for (key, _) in SOURCE_KEYS
+        haskey(scenario, key) && !(scenario[key] isa AbstractString) &&
+            throw(ArgumentError("$path: scenario.$key must be text"))
+    end
+    if level !== nothing
+        isempty(parts) || throw(ArgumentError(
+            "$path: give either scenario.level_zh or tide_zh, surge and slr, not both"))
+        described = sort!([k for (k, _) in SOURCE_KEYS
+                           if haskey(scenario, k) && k != "level_source"])
+        isempty(described) || throw(ArgumentError(
+            "$path: $(join(described, ", ")) describe tide_zh, surge and slr; " *
+            "with level_zh use level_source"))
+        required("scenario", "level_source")
+        # Today's water can no longer default to the scenario's tide.
+        haskey(baseline, "tide_zh") || throw(ArgumentError(
+            "$path: with scenario.level_zh, baseline.tide_zh is required"))
+        tide_zh, surge, slr = Float64(level), 0.0, 0.0
+    else
+        haskey(scenario, "level_source") && throw(ArgumentError(
+            "$path: scenario.level_source needs level_zh"))
+        tide_zh = Float64(required("scenario", "tide_zh"))
+        surge = Float64(required("scenario", "surge"))
+        slr = Float64(required("scenario", "slr"))
+    end
+    sources = Dict{String,String}(part => scenario[key]
+                                  for (key, part) in SOURCE_KEYS if haskey(scenario, key))
 
     return Config(
         joinpath(folder, required("", "dem")),
@@ -100,9 +143,9 @@ function load_config(path::AbstractString)
         get(top, "html_maps", true),
         get(top, "depth", true),
         get(top, "downsample", 1),
-        required("scenario", "tide_zh"),
-        required("scenario", "surge"),
-        required("scenario", "slr"),
+        tide_zh,
+        surge,
+        slr,
         required("scenario", "datum_offset"),
         get(baseline, "tide_zh", nothing),
         get(baseline, "surge", 0.0),
@@ -122,5 +165,7 @@ function load_config(path::AbstractString)
         get(access, "emergency_depth", VEHICLE_DEPTH_M.emergency),
         get(access, "car_depth", VEHICLE_DEPTH_M.car),
         get(access, "detour", DETOUR_M),
+        level === nothing ? nothing : Float64(level),
+        sources,
     )
 end

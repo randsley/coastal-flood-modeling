@@ -9,6 +9,22 @@ Save the classified flood mask as a GeoTIFF.
 Band values: 0 dry land, 1 newly inundated land, 2 baseline water. The CRS, the
 thresholds and the areas come from `metadata`.
 """
+# GeoTIFF tag for the source of each part of the level.
+const SOURCE_TAGS = Dict("tide" => "TIDE_SOURCE", "surge" => "SURGE_SOURCE",
+                         "slr" => "SLR_REFERENCE", "level" => "LEVEL_SOURCE")
+
+# Tags for the sources of the levels, if the scenario gives any. A published total
+# water level also gets WATER_LEVEL_ZH, since the tags then have no tide, surge and
+# rise to add up. NMM, in the threshold tags, is the DEM's Cascais 1938 datum.
+function source_tags(metadata::Dict)
+    sources = get(metadata, "sources", Dict{String,String}())
+    tags = Pair{String,String}[SOURCE_TAGS[part] => text for (part, text) in sources]
+    haskey(sources, "level") &&
+        push!(tags, "WATER_LEVEL_ZH" => @sprintf("%.3f", metadata["total_water_level"]))
+    return tags
+end
+
+
 function save_flood_geotiff(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64},
                             metadata::Dict, output_file::String; compress::Bool=true)
     nx, ny = size(mask)
@@ -21,6 +37,7 @@ function save_flood_geotiff(mask::AbstractMatrix{UInt8}, geotransform::Vector{Fl
         "AREA_NEW_KM2" => @sprintf("%.6f", metadata["flooded_area_new_km2"]),
         "AREA_BASELINE_KM2" => @sprintf("%.6f", metadata["baseline_area_km2"]),
         "AREA_GROSS_KM2" => @sprintf("%.6f", metadata["flooded_area_gross_km2"]),
+        source_tags(metadata)...,
     )
 
     ArchGDAL.create(output_file; driver=ArchGDAL.getdriver("GTiff"),
@@ -66,6 +83,7 @@ function save_depth_geotiff(depth::AbstractMatrix{<:AbstractFloat},
     for (i, km2) in enumerate(metadata["depth_band_km2"])
         push!(tags, "AREA_KM2_BAND_$i" => @sprintf("%.6f", km2))
     end
+    append!(tags, source_tags(metadata))
 
     ArchGDAL.create(output_file; driver=ArchGDAL.getdriver("GTiff"),
                     width=nx, height=ny, nbands=1, dtype=Float32,
@@ -189,6 +207,9 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
 
     pixel_w = round(metadata["pixel_size_m"][1], digits=2)
     pixel_h = round(metadata["pixel_size_m"][2], digits=2)
+    levels_text = haskey(get(metadata, "sources", Dict{String,String}()), "level") ?
+        "Total water level: $(metadata["total_water_level"])m (ZH)" :
+        "Tide: $(metadata["tide_zh"])m + Surge: $(metadata["surge"])m + SLR: $(metadata["slr"])m"
 
     html_content = """
     <!DOCTYPE html>
@@ -274,7 +295,7 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
                     '<b>Gross below water level:</b> $(area_gross) km²<br>' +
                     '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                     '<hr>' +
-                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m (ZH) → $(round(metadata["flood_threshold"], digits=2)) m (NMM)<br>' +
+                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m (ZH) → $(round(metadata["flood_threshold"], digits=2)) m (NMM, the Cascais 1938 datum)<br>' +
                     '<b>Baseline TWL:</b> $(round(metadata["baseline_water_level"], digits=2)) m (ZH) → $(round(metadata["baseline_threshold"], digits=2)) m (NMM)<br>' +
                     '<b>New / baseline pixels:</b> $(metadata["pixels_new"]) / $(metadata["pixels_baseline"])<br>' +
                     '<small>Pixel size: $(pixel_w)m × $(pixel_h)m' +
@@ -309,7 +330,7 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
             map.fitBounds(floodBounds);
         </script>
         <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; background: white; padding: 5px; border-radius: 3px; font-size: 10px;">
-            Generated with CoastalFlood.jl | Tide: $(metadata["tide_zh"])m + Surge: $(metadata["surge"])m + SLR: $(metadata["slr"])m
+            Generated with CoastalFlood.jl | $(levels_text)
             | Baseline: $(metadata["baseline_tide_zh"])m (ZH), $(metadata["baseline_source"])
         </div>
     </body>
