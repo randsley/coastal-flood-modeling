@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+### Fixed
+- **Residents were rounded twice** on the impact map and in the scenario report:
+  once to a tenth in the page data, then again on the page, so 23.48 residents
+  showed as 24 instead of 23, and in the report 24.96 would have shown as 30
+  instead of 20. The page data now carries residents unrounded and the page
+  rounds them once. The Espinho demo now shows 23.
+
 ## [3.0.1] - 2026-12-22
 
 ### Changed

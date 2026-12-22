@@ -9,7 +9,7 @@ the figures in it as JSON.
 import csv
 from pathlib import Path
 
-from .impact import depth_images, number, water_images, write_page
+from .impact import depth_images, number, unrounded, water_images, write_page
 
 TEMPLATE = Path(__file__).with_name("report.html")
 
@@ -48,14 +48,15 @@ def municipality_rows(records, sections, access=None):
         rows.append({
             "code": code, "name": names.get(code, code),
             "buildings_affected": row["buildings_affected"],
-            "residents_affected": number(row["residents_affected"]),
-            "residents_cut_off": number(row["residents_cut_off"]) if access else None,
+            "residents_affected": unrounded(row["residents_affected"]),
+            "residents_cut_off": (unrounded(row["residents_cut_off"])
+                                  if access else None),
             "damage_eur": number(row["damage_eur"], 0),
             "lon": number(sum(p[0] for p in points) / len(points), 6)
                    if points else None,
             "lat": number(sum(p[1] for p in points) / len(points), 6)
                    if points else None})
-    return sorted(rows, key=lambda r: (-r["residents_affected"],
+    return sorted(rows, key=lambda r: (-number(r["residents_affected"]),
                                        -r["buildings_affected"], r["code"]))
 
 
@@ -79,7 +80,7 @@ def report_data(result, levels, records, depth_path, mask_path=None, sections=No
             "buildings_affected": exposure["buildings_affected"],
             "damage_eur": number(exposure["damage_eur"], 0),
             "price_year": exposure["price_year"],
-            "residents_affected": number(census["residents_affected"])
+            "residents_affected": unrounded(census["residents_affected"])
                                   if census else None,
             "buildings_census": census["whole_buildings_census"] if census else None,
             "buildings_osm": census["whole_buildings_osm"] if census else None,
@@ -93,10 +94,11 @@ def report_data(result, levels, records, depth_path, mask_path=None, sections=No
         data["access"] = {
             "depth_limit_emergency_m": summary["depth_limits_m"]["emergency"],
             "road_km_closed": number(summary["road_km_closed_emergency"]),
-            "residents_cut_off": number(summary["residents_cut_off_emergency"])
-                                 if census else None,
-            "residents_cut_off_dry": number(summary["residents_cut_off_dry_emergency"])
-                                     if census else None}
+            "residents_cut_off": (unrounded(summary["residents_cut_off_emergency"])
+                                  if census else None),
+            "residents_cut_off_dry": (
+                unrounded(summary["residents_cut_off_dry_emergency"])
+                if census else None)}
         data["sites"] = [
             {"category": category, "flooded": counts["flooded"],
              "cut_off": counts["cut_off"]}

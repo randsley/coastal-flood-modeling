@@ -47,14 +47,14 @@ function municipality_rows(records, sections, access=nothing)
         push!(rows, Dict{String,Any}(
             "code" => code, "name" => get(MUNICIPALITIES, code, code),
             "buildings_affected" => row["buildings_affected"],
-            "residents_affected" => rounded(row["residents_affected"]),
+            "residents_affected" => unrounded(row["residents_affected"]),
             "residents_cut_off" => access === nothing ? nothing :
-                                   rounded(row["residents_cut_off"]),
+                                   unrounded(row["residents_cut_off"]),
             "damage_eur" => rounded(row["damage_eur"], 0),
             "lon" => middle(1), "lat" => middle(2)))
     end
-    return sort!(rows; by=r -> (-r["residents_affected"], -r["buildings_affected"],
-                                r["code"]))
+    return sort!(rows; by=r -> (-rounded(r["residents_affected"]),
+                                -r["buildings_affected"], r["code"]))
 end
 
 
@@ -79,7 +79,7 @@ function report_data(result, levels, records, depth_path; mask_path=nothing,
             "damage_eur" => rounded(exposure["damage_eur"], 0),
             "price_year" => exposure["price_year"],
             "residents_affected" => census === nothing ? nothing :
-                                    rounded(census["residents_affected"]),
+                                    unrounded(census["residents_affected"]),
             "buildings_census" => census === nothing ? nothing :
                                   census["whole_buildings_census"],
             "buildings_osm" => census === nothing ? nothing :
@@ -89,7 +89,7 @@ function report_data(result, levels, records, depth_path; mask_path=nothing,
         "access" => nothing, "sites" => nothing)
     if access !== nothing
         summary = access["summary"]
-        residents(name) = census === nothing ? nothing : rounded(summary[name])
+        residents(name) = census === nothing ? nothing : unrounded(summary[name])
         data["access"] = Dict{String,Any}(
             "depth_limit_emergency_m" => summary["depth_limits_m"]["emergency"],
             "road_km_closed" => rounded(summary["road_km_closed_emergency"]),

@@ -235,12 +235,13 @@ make_graph(lines...; oneway=zeros(Int, length(lines))) = CoastalFlood.RoadGraph(
             buildings = [Dict{String,Any}("anchor" => a, "flooded_pixels" => n)
                          for (a, n) in (((-8.7, 40.6), 1), ((-8.6, 40.8), 3), ((0.0, 0.0), 0))]
             parts = [section("01050100101", 1, 10.0, [1, 3]),
-                     section("01050100102", 1, 5.0, [2]),
+                     section("01050100102", 1, 4.96, [2]),
                      section("01100100101", 0, 0.0, Int[]),
                      section("99990100101", 1, 40.0, [2])]
             rows = CoastalFlood.municipality_rows(buildings, parts)
             @test [r["name"] for r in rows] == ["9999", "Aveiro"]   # Ílhavo is unaffected
-            @test rows[2]["buildings_affected"] == 2 && rows[2]["residents_affected"] == 15
+            @test rows[2]["buildings_affected"] == 2
+            @test rows[2]["residents_affected"] ≈ 14.96   # not rounded: the page does that
             @test (rows[2]["lon"], rows[2]["lat"]) == (-8.65, 40.7)
             cut = Dict("sections" => [Dict("residents_cut_off_emergency" => v)
                                       for v in (0.0, 0.0, 7.0, 0.0)])
