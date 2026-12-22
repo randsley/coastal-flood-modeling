@@ -69,12 +69,16 @@ def test_adding_tiles_keeps_the_grid(tmp_path):
     one.mkdir()
     three.mkdir()
     write_tile(one / "a.tif", -46000, 1.0, "EPSG:3763")
-    for name, x in (("a", -46000), ("b", -45000), ("c", -48500)):
+    # Tile c's corner is off the 50 m pixel grid, as some DGT tiles are.
+    for name, x in (("a", -46000), ("b", -45000), ("c", -48512.5)):
         write_tile(three / f"{name}.tif", x, 1.0, "EPSG:3763")
     grids = []
     for folder in (one, three):
         with rasterio.open(build_vrt(folder, folder)) as src:
             grids.append(src.transform)
+        with rasterio.open(folder / "portugal_coast_mosaic.vrt") as src:
+            # The native mosaic stays on whole pixels of the tiles' grid.
+            assert src.transform.c % 50 == 0 and src.transform.f % 50 == 0
     for t in grids:
         assert t.a == pytest.approx(PIXEL_DEG) and t.e == pytest.approx(-PIXEL_DEG)
     # Tile c lies to the west, so the corner moves, but by whole blocks: every

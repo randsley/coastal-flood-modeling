@@ -1,6 +1,7 @@
 """Build the input mosaic from a folder of DEM tiles."""
 
 import math
+from collections import Counter
 from pathlib import Path
 
 #: Pixel size of the WGS84 mosaic, in degrees: about 0.50 m north-south and
@@ -50,8 +51,15 @@ def build_vrt(dem_folder, output_folder="."):
     if len(codes) != 1 or None in codes:
         raise ValueError(f"The tiles in {dem_folder} must share one coordinate "
                          f"system with an EPSG code; found {codes}")
+    # Some DGT tiles have corners off their own pixel grid. BuildVRT would start
+    # the mosaic at the westernmost tile's corner, so the grid, and with it every
+    # resampled pixel, would depend on which tiles are in the folder. Align it to
+    # whole pixels of the tiles' usual size instead.
+    sizes = Counter(abs(gdal.Open(path).GetGeoTransform()[1]) for path in dem_files)
+    pixel = sizes.most_common(1)[0][0]
     options = gdal.BuildVRTOptions(
-        allowProjectionDifference=True, outputSRS=f"EPSG:{codes.pop()}")
+        allowProjectionDifference=True, outputSRS=f"EPSG:{codes.pop()}",
+        resolution="user", xRes=pixel, yRes=pixel, targetAlignedPixels=True)
     dataset = gdal.BuildVRT(mosaic, dem_files, options=options)
     # The file list also names the VRT itself.
     included = {Path(p).resolve() for p in dataset.GetFileList()}
