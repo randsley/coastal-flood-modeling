@@ -1,7 +1,7 @@
 """Scenario files: TOML, shared with the Julia implementation."""
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .access import DETOUR_M, VEHICLE_DEPTH_M
@@ -10,7 +10,8 @@ from .access import DETOUR_M, VEHICLE_DEPTH_M
 # so that a misspelt setting cannot silently fall back to its default.
 KEYS = {
     "": {"dem", "bounds", "output", "html_maps", "depth", "downsample"},
-    "scenario": {"tide_zh", "surge", "slr", "datum_offset"},
+    "scenario": {"tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
+                 "tide_source", "surge_source", "slr_reference"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
     "tiles": {"size", "overlap"},
     "exposure": {"buildings", "layer", "census", "census_layer",
@@ -19,9 +20,23 @@ KEYS = {
 }
 
 
+#: The optional text that says where each part of the scenario's level comes
+#: from, by key in [scenario], and the part it describes.
+SOURCE_KEYS = {"tide_source": "tide", "surge_source": "surge",
+               "slr_reference": "slr", "level_source": "level"}
+
+
 @dataclass(frozen=True)
 class Config:
-    """The settings of a run; see scenarios/ for commented examples."""
+    """
+    The settings of a run; see scenarios/ for commented examples.
+
+    A scenario gives its level either as tide_zh + surge + slr or, for a
+    published total water level, as level_zh. With level_zh, `tide_zh` holds
+    that total and `surge` and `slr` are 0, so the level is the same number.
+    `sources` maps "tide", "surge", "slr" or "level" to the text that says
+    where the value comes from.
+    """
 
     dem: Path
     bounds: tuple
@@ -51,6 +66,8 @@ class Config:
     emergency_depth: float = VEHICLE_DEPTH_M["emergency"]
     car_depth: float = VEHICLE_DEPTH_M["car"]
     detour: float = DETOUR_M
+    level_zh: float | None = None
+    sources: dict = field(default_factory=dict)
 
 
 def load_config(path):
@@ -94,14 +111,43 @@ def load_config(path):
 
     tide = baseline.get("tide_zh")
     mask = baseline.get("water_mask")
+    scenario = tables["scenario"]
+    parts = [k for k in ("tide_zh", "surge", "slr") if k in scenario]
+    level = scenario.get("level_zh")
+    for key, value in scenario.items():
+        if key in SOURCE_KEYS and not isinstance(value, str):
+            raise ValueError(f"{path}: scenario.{key} must be text")
+    if level is not None:
+        if parts:
+            raise ValueError(f"{path}: give either scenario.level_zh or "
+                             "tide_zh, surge and slr, not both")
+        described = sorted(k for k in SOURCE_KEYS if k in scenario
+                           and k != "level_source")
+        if described:
+            raise ValueError(f"{path}: {', '.join(described)} describe tide_zh, "
+                             "surge and slr; with level_zh use level_source")
+        required("scenario", "level_source")
+        if tide is None:
+            # Today's water can no longer default to the scenario's tide.
+            raise ValueError(f"{path}: with scenario.level_zh, baseline.tide_zh "
+                             "is required")
+        tide_zh, surge, slr = float(level), 0.0, 0.0
+    else:
+        if "level_source" in scenario:
+            raise ValueError(f"{path}: scenario.level_source needs level_zh")
+        tide_zh = float(required("scenario", "tide_zh"))
+        surge = float(required("scenario", "surge"))
+        slr = float(required("scenario", "slr"))
+    sources = {part: scenario[key] for key, part in SOURCE_KEYS.items()
+               if key in scenario}
 
     return Config(
         dem=path.parent / required("", "dem"),
         bounds=bounds,
         output=path.parent / required("", "output"),
-        tide_zh=float(required("scenario", "tide_zh")),
-        surge=float(required("scenario", "surge")),
-        slr=float(required("scenario", "slr")),
+        tide_zh=tide_zh,
+        surge=surge,
+        slr=slr,
         datum_offset=float(required("scenario", "datum_offset")),
         html_maps=bool(top.get("html_maps", True)),
         depth=bool(top.get("depth", True)),
@@ -126,4 +172,6 @@ def load_config(path):
                                          VEHICLE_DEPTH_M["emergency"])),
         car_depth=float(access.get("car_depth", VEHICLE_DEPTH_M["car"])),
         detour=float(access.get("detour", DETOUR_M)),
+        level_zh=None if level is None else float(level),
+        sources=sources,
     )

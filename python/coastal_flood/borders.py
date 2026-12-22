@@ -95,7 +95,7 @@ def tile_borders(vrt_path, tiles, flood_threshold, baseline_threshold,
         They should cover their common bounding box, whose edge counts as open
         water where it is low.
     flood_threshold, baseline_threshold : float
-        Water levels in the DEM datum (NMM).
+        Water levels in the DEM datum (Cascais 1938, "NMM").
     downsample : int, optional
 
     Returns

@@ -123,7 +123,7 @@ together flood exactly what a single pass over the whole region would. Only one
 tile is in memory at a time.
 
 The tiles should cover their common bounding box, whose edge counts as open
-water where it is low. The thresholds are in the DEM datum (NMM).
+water where it is low. The thresholds are in the DEM datum (Cascais 1938, "NMM").
 """
 function tile_borders(vrt_path::String, tiles::AbstractVector,
                       flood_threshold::Real, baseline_threshold::Real;

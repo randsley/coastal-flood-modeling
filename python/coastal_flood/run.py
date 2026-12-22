@@ -68,6 +68,7 @@ def run_config(path, output=None):
         water_mask_path=config.water_mask,
         water_polygon_is_land=config.water_mask_is_land,
         downsample=config.downsample,
+        sources=config.sources,
     )
 
     if config.tile_size is None:
@@ -147,11 +148,13 @@ def _exposure(config, depth_path, mask_path, output, result):
     if config.html_maps:
         save_impact_map(records, depth_path, summary,
                         {"tide_zh": config.tide_zh, "surge": config.surge,
-                         "slr": config.slr},
+                         "slr": config.slr, "level_zh": config.level_zh,
+                         "sources": config.sources},
                         output / "impact_map.html", sections=totals, access=access,
                         mask_path=mask_path)
         levels = compute_thresholds(
             config.tide_zh, config.surge, config.slr, config.datum_offset,
             config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
+        levels.update(level_zh=config.level_zh, sources=config.sources)
         save_report(result, levels, records, depth_path, output / "report.html",
                     mask_path=mask_path, sections=sections, access=access)

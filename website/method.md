@@ -2,17 +2,39 @@
 
 ## Vertical datum
 
-> **⚠️ Critical Domain Knowledge**
->
-> - **Vertical Datum:** DGT DEMs use Cascais 1938 datum (NMM - Mean Sea Level); tidal data uses Hydrographic Zero (ZH).
-> - **DATUM_OFFSET:** 2.00m for Viana/Aveiro coastal zone.
-> - **Formula:**
->   ```
->   flood_threshold    = (tide_zh + surge + slr) - DATUM_OFFSET
->   baseline_threshold = baseline_tide_zh        - DATUM_OFFSET
->   ```
-> - **Area Calculation:** All areas are reported in real-world units (m², km²), not degrees. Longitude conversion is latitude-dependent.
-> - **Net, not gross:** the headline area is `scenario AND NOT baseline`. The gross extent includes the sea.
+Two zeros are in play:
+
+- **The DEM datum, Cascais 1938.** DGT's terrain heights are above the mean sea level measured at Cascais in 1938, called "NMM" (*nível médio do mar*) in Portuguese sources and in the code's tags and messages. It is a fixed zero, not today's mean sea level: by 2024 the yearly mean at Cascais stood 0.233 m above it (see [Reference levels](reference-levels.md)).
+- **Hydrographic Zero (ZH),** the chart datum of tide tables, 2.00 m below the Cascais 1938 datum on most of the Portuguese coast. `datum_offset` converts from one to the other; check it for your region.
+
+A scenario's water level is given in ZH, either in parts or as a published total:
+
+```
+flood_threshold    = (tide_zh + surge + slr) - datum_offset     or   level_zh - datum_offset
+baseline_threshold = (baseline.tide_zh + baseline.surge + baseline.slr) - datum_offset
+```
+
+Both thresholds are heights above the Cascais 1938 datum. A pixel is under water when its ground is strictly below the threshold, compared in float32, so a total and the parts that add up to it give the same raster even when the two sums differ in the last bit.
+
+- **Areas** are in real-world units (m², km²), not degrees; the conversion of longitude depends on the latitude.
+- **Net, not gross:** the headline area is `scenario AND NOT baseline`. The gross extent includes the sea.
+
+### Parts or a total
+
+`tide_zh + surge + slr` adds a tide, a surge and a rise in mean sea level. Adding the highest tide to a rare surge describes an event much rarer than either: Antunes & Lemos (2025) put the return period of the highest tide plus a 100-year surge at more than 400 years. Published extreme total water levels avoid this, since they come from the joint statistics of tide and surge. Give one with `level_zh`, and say where it comes from with `level_source`:
+
+```toml
+[scenario]
+level_zh = 5.22          # 3.22 m above the datum + 2.00
+level_source = "Antunes & Lemos (2025), Table 4: Aveiro, 100-year, 2071-2100, RCP8.5"
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.95           # required with level_zh
+slr = 0.233
+```
+
+`level_zh` cannot be combined with `tide_zh`, `surge` or `slr`. Without a scenario tide, today's water has no default, so `baseline.tide_zh` is required. The parts take `tide_source`, `surge_source` and `slr_reference` instead. All four keys are free text, written to the GeoTIFF tags and shown on the report and the maps; they do not change the result.
 
 ## Connected flooding
 
@@ -28,10 +50,10 @@ Two such passes, scenario and baseline, are combined into the classified output 
 
 The flooding above answers "what is below the water level and connected to the sea". Applied to a DGT DEM that includes the water surface, the answer contains the Atlantic and the Ria de Aveiro, which are not land at risk. So two passes are run over the same DEM:
 
-| Pass | Threshold (NMM) | Meaning |
+| Pass | Threshold (above the Cascais 1938 datum) | Meaning |
 |------|-----------------|---------|
-| scenario | `(tide_zh + surge + slr) - DATUM_OFFSET` | everything the scenario water reaches |
-| baseline | `baseline_tide_zh - DATUM_OFFSET` | water already present at today's highest astronomical tide, no surge, no SLR |
+| scenario | `(tide_zh + surge + slr) - datum_offset` | everything the scenario water reaches |
+| baseline | `(baseline.tide_zh + baseline.surge + baseline.slr) - datum_offset` | water already present today at high tide, with no surge |
 
 and the output is classified:
 
@@ -41,7 +63,21 @@ baseline water       = baseline
 gross                = newly inundated land + baseline water
 ```
 
-`baseline_tide_zh` defaults to `tide_zh` (today's HAT) and is a parameter. A land/water polygon can be supplied with `water_mask_path` instead, but none is required.
+`baseline.tide_zh` defaults to the scenario's `tide_zh`, and `baseline.surge` and `baseline.slr` to 0. A land/water polygon can be supplied with `water_mask` instead, but none is required.
+
+### Today's water and today's sea level
+
+Tide predictions are referred to a mean sea level adopted decades ago; for Leixões, Luís et al. (2022) advise adding about 0.1 m to them for the rise since. A baseline of the highest tide alone therefore puts today's water too low, and counts as "newly inundated" land that today's highest tides already reach. Raise it with `baseline.slr`:
+
+```toml
+[baseline]
+tide_zh = 3.95    # highest astronomical tide at Leixões, ZH
+slr = 0.233       # mean sea level at Cascais in 2024, above the Cascais 1938 datum
+```
+
+which puts today's water at 3.95 + 0.233 − 2.00 = 2.18 m above the datum. A higher baseline makes the newly inundated area smaller.
+
+**Do not count the rise to 2000 twice.** Mean sea level was already about 0.13 m above the datum by 2000 (Antunes 2019). A scenario rise counted from the datum, such as Antunes's 1.14 m for 2100, already includes it: use it as `slr` as it is. A rise counted from a later period, such as IPCC AR6's from 1995–2014, does not: add the 0.13 m once, as the example scenarios do (0.52 + 0.13 = 0.65 m). In both cases the baseline's `slr` and the scenario's `slr` are then measured from the same zero, and the difference between them is the rise still to come.
 
 Reported as `flooded_area_new_km2`, `baseline_area_km2` and `flooded_area_gross_km2`. **The gross figure is not land at risk** and should not be quoted as such.
 

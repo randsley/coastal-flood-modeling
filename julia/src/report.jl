@@ -71,7 +71,9 @@ function report_data(result, levels, records, depth_path; mask_path=nothing,
                    water_images(mask_path; max_pixels=MAX_REPORT_PIXELS),
         "scenario" => Dict{String,Any}(
             "tide_zh" => Float64(levels.tide_zh), "surge" => Float64(levels.surge),
-            "slr" => Float64(levels.slr), "level_m" => rounded(levels.flood_threshold, 3)),
+            "slr" => Float64(levels.slr), "level_m" => rounded(levels.flood_threshold, 3),
+            "level_zh" => get(levels, :level_zh, nothing),
+            "sources" => Dict{String,String}(get(levels, :sources, Dict{String,String}()))),
         "totals" => Dict{String,Any}(
             "new_km2" => rounded(area, 3),
             "depth_mean_m" => rounded(result["depth_mean_m"], 2),

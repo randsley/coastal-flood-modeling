@@ -1,0 +1,28 @@
+# Espinho with the IPCC AR6 SSP5-8.5 sea-level rise for 2100. Run it from the repository root with
+#
+#   uv run coastal-flood run --config scenarios/espinho_ar6_ssp585.toml
+#
+# One of four Espinho examples with published levels; see
+# website/reference-levels.md. They share today's water: the highest
+# astronomical tide at Leixões, 3.95 m ZH (Luís et al. 2022, Table 1), raised by
+# the 2024 mean sea level at Cascais, 0.233 m above the Cascais 1938 datum, so
+# 3.95 + 0.233 - 2.0 = 2.18 m above the datum. espinho.toml explains the other
+# settings.
+
+dem = "../portugal_coast_wgs84.vrt"
+output = "../output/espinho_ar6_ssp585"
+bounds = [-8.70, 40.95, -8.60, 41.03]
+downsample = 1
+
+[scenario]
+tide_zh = 3.8
+surge = 0.6
+tide_source = "Origin not recorded; the same as espinho.toml, so that the AR6 examples differ only in the rise"
+surge_source = "Origin not recorded; the same as espinho.toml"
+slr = 0.80   # 0.67 m from 1995-2014, + 0.13 m reached by 2000
+slr_reference = "IPCC AR6, SSP5-8.5, mean for 2081-2100, 0.67 m above 1995-2014 (Lopes et al. 2022, Table 2), plus the 0.13 m above the Cascais 1938 datum reached by 2000 (Antunes 2019, Fig. 8): 0.80 m above the datum, approximate"
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.95
+slr = 0.233

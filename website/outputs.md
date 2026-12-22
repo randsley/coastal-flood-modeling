@@ -4,7 +4,7 @@
 - **`flood.tif`**: single-band classified raster — `0` = dry land, `1` = newly inundated land, `2` = baseline water. NoData is `255`.
 - **`depth.tif`**: single-band float32 depth in metres over newly inundated land; NoData (NaN) elsewhere, baseline water included.
 - **Projection**: WGS84 (EPSG:4326)
-- **Tags**: thresholds and areas, and in `depth.tif` the mean and maximum depth and the area of each band (`AREA_KM2_BAND_1` to `_4`)
+- **Tags**: thresholds and areas, and in `depth.tif` the mean and maximum depth and the area of each band (`AREA_KM2_BAND_1` to `_4`). `FLOOD_THRESHOLD_NMM` and `BASELINE_THRESHOLD_NMM` are heights above the Cascais 1938 datum, the DEM's zero (NMM is its Portuguese name, not today's mean sea level). When the scenario names its sources, both rasters also carry `TIDE_SOURCE`, `SURGE_SOURCE` and `SLR_REFERENCE`, or, for a published total level, `LEVEL_SOURCE` and `WATER_LEVEL_ZH`
 - **Tiled runs**: `tile_NNN.tif` and `tile_NNN_depth.tif` per tile
 - **Use**: Professional GIS analysis in QGIS/ArcGIS
 

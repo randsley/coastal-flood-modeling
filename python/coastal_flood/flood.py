@@ -131,7 +131,7 @@ def connected_flood(dem, threshold, nodata_mask=None, border_allowed=None,
     dem : numpy.ndarray
         Elevation, NoData already replaced by a high value.
     threshold : float
-        Water level in the DEM's vertical datum (NMM for DGT data).
+        Water level in the DEM's vertical datum (Cascais 1938, "NMM", for DGT data).
     nodata_mask : numpy.ndarray, optional
         Where the source had no data. Used to find the coverage boundary; see
         `flood_sources`.

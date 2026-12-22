@@ -81,7 +81,7 @@ Python 3.12 or later, or Julia 1.10 or later. The terrain data are not included:
 ![Espinho flood map](website/images/espinho_flood_map.png)
 *Espinho at 50 cm: **red** is newly inundated land, **blue** is water already there today. The blue ends where the survey stops.*
 
-Highest astronomical tide (3.8 m above Hydrographic Zero), a 50-year surge (0.6 m) and sea-level rise for 2100 (1.13 m), or 3.53 m above mean sea level:
+A tide of 3.8 m above Hydrographic Zero, a storm surge of 0.6 m and sea-level rise for 2100 of 1.13 m, or 3.53 m above the Cascais 1938 datum, the zero of DGT's terrain heights (not today's mean sea level, which stood 0.233 m above it at Cascais in 2024). The origin of the tide and surge values was not recorded; the rise is Antunes (2019)'s for 2100. The [reference levels](https://randsley.github.io/coastal-flood-modeling/reference-levels/) page compares this level with published ones:
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
 |---|---|---|---|---|

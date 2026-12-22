@@ -72,5 +72,52 @@ end
         @test CoastalFlood.main(args(tiled, "--output", joinpath(dir, "t"))) == 0
         @test band(joinpath(dir, "t", "merged.vrt")) == mask
         @test isfile(joinpath(dir, "t", "tile_index.html"))
+
+        # A published total water level instead of tide, surge and rise.
+        level = replace(SCENARIO, "tide_zh = 1\nsurge = 0.5\nslr = 0.0\n" =>
+                        "level_zh = 1.5\nlevel_source = \"a published total\"\n")
+        baseline = "[baseline]\ntide_zh = 1\n"
+        for (text, message) in (
+            level => "baseline.tide_zh",
+            replace(level, "level_zh = 1.5" => "level_zh = 1.5\nslr = 0.2") * baseline =>
+                "not both",
+            replace(level, "level_source = \"a published total\"\n" => "") * baseline =>
+                "scenario.level_source",
+            level * "slr_reference = \"AR6\"\n" * baseline => "use level_source",
+            SCENARIO * "level_source = \"x\"\n" => "needs level_zh",
+            SCENARIO * "tide_source = 3.8\n" => "must be text",
+            replace(SCENARIO, "surge = 0.5\n" => "") => "scenario.surge",
+        )
+            error = try
+                load_config(write_scenario(dir, text))
+            catch e
+                e
+            end
+            @test error isa ArgumentError && occursin(message, error.msg)
+        end
+
+        tags(path) = ArchGDAL.read(path) do ds
+            Dict(split(t, "="; limit=2) for t in ArchGDAL.metadata(ds))
+        end
+        parts = write_scenario(dir, SCENARIO * "tide_source = \"t\"\nsurge_source = \"s\"\n" *
+                               "slr_reference = \"r\"\n" * baseline)
+        @test CoastalFlood.main(args(parts, "--output", joinpath(dir, "parts"))) == 0
+        tags_a = tags(joinpath(dir, "parts", "flood.tif"))
+        config = load_config(write_scenario(dir, level * baseline))
+        @test (config.tide_zh, config.surge, config.slr) == (1.5, 0.0, 0.0)
+        @test config.level_zh == 1.5 && config.sources == Dict("level" => "a published total")
+        totals = write_scenario(dir, level * baseline)
+        @test CoastalFlood.main(args(totals, "--output", joinpath(dir, "level"))) == 0
+        @test band(joinpath(dir, "level", "flood.tif")) == band(joinpath(dir, "parts", "flood.tif"))
+        tags_b = tags(joinpath(dir, "level", "flood.tif"))
+        @test (tags_a["TIDE_SOURCE"], tags_a["SURGE_SOURCE"], tags_a["SLR_REFERENCE"]) ==
+              ("t", "s", "r")
+        @test tags_b["LEVEL_SOURCE"] == "a published total"
+        @test tags_b["WATER_LEVEL_ZH"] == "1.500"
+        for key in ("FLOOD_THRESHOLD_NMM", "BASELINE_THRESHOLD_NMM", "AREA_NEW_KM2")
+            @test tags_a[key] == tags_b[key]
+        end
+        @test occursin("Total water level: 1.5m (ZH)",
+                       read(joinpath(dir, "level", "flood.html"), String))
     end
 end

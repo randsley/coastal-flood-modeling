@@ -13,12 +13,12 @@ using CoastalFlood
 
 # Define region and scenario
 bounds = (-8.70, 40.95, -8.60, 41.03)  # (min_lon, min_lat, max_lon, max_lat)
-tide_zh = 3.8    # Highest Astronomical Tide (m, relative to ZH)
-surge = 0.6      # Storm surge (m)
-slr = 1.13       # Sea level rise (m)
+tide_zh = 3.8    # tide (m above Hydrographic Zero, ZH)
+surge = 0.6      # storm surge (m)
+slr = 1.13       # sea-level rise (m, counted from the Cascais 1938 datum)
 
-# Run simulation. The baseline defaults to today's HAT with no surge and no
-# SLR; pass baseline_tide_zh to change it.
+# Run simulation. The baseline defaults to the same tide with no surge and no
+# rise; pass baseline_tide_zh and baseline_slr to change it.
 mask, geotransform, metadata = run_simulation_on_vrt(
     "portugal_coast_wgs84.vrt",
     tide_zh, surge, slr, bounds
@@ -60,8 +60,10 @@ save_html_map(flood_mask, metadata, "flood_map.html")
 The baseline is a parameter, not a constant:
 
 ```julia
-# Mean high water instead of HAT
-run_simulation_on_vrt(vrt, 3.8, 0.6, 1.13, bounds; baseline_tide_zh=3.2)
+# Today's water at the highest tide at Leixões, raised by today's sea level
+# (see Method, "Today's water and today's sea level")
+run_simulation_on_vrt(vrt, 3.8, 0.6, 1.13, bounds; baseline_tide_zh=3.95,
+                      baseline_slr=0.233)
 
 # Or supply a land/water polygon instead. Entirely optional - no polygon is
 # required, and without one the baseline comes from the DEM.
@@ -91,9 +93,9 @@ tiles = create_tiles(bounds, 0.15, overlap=0.005)
 results, totals = process_tiles(
     "portugal_coast_wgs84.vrt",
     tiles,
-    3.8,   # HAT
-    0.6,   # 50-year surge
-    1.13;  # 2100 SLR
+    3.8,   # tide, ZH
+    0.6,   # surge
+    1.13;  # sea-level rise
     output_dir="tiles_output_julia",
     downsample=4,
 )

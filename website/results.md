@@ -10,18 +10,26 @@ because that is where the survey stops, not where the water does; see
 The same run also writes `flood.tif`, a classified GeoTIFF
 (`0` dry, `1` newly inundated land, `2` baseline water) for QGIS or ArcGIS.
 
-**Scenario**: HAT (3.8 m ZH) + 50-year surge (0.6 m) + 2100 SLR (1.13 m)
-= 5.53 m ZH, i.e. a threshold of **3.53 m NMM** after the 2.00 m datum offset.
+**Scenario**: tide 3.8 m ZH + surge 0.6 m + sea-level rise 1.13 m
+= 5.53 m ZH, i.e. a threshold of **3.53 m above the Cascais 1938 datum** (NMM) after the 2.00 m datum offset.
 
-**Baseline**: present-day HAT (3.8 m ZH), no surge, no SLR
-= a threshold of **1.80 m NMM**.
+**Baseline**: the same tide, 3.8 m ZH, with no surge and no rise
+= a threshold of **1.80 m above the datum**.
+
+The origin of the 3.8 m tide and the 0.6 m surge was not recorded. The tide is not the highest astronomical tide, which is 3.95 m ZH at Leixões, and the surge is close to the 50-year value at Cascais (0.62 m) rather than at Viana do Castelo (0.75 m). The rise is Antunes (2019)'s for 2100, counted from the datum. Against published levels ([Reference levels](reference-levels.md)):
+
+- the total, 3.53 m above the datum, is close to the 100-year level for 2071–2100 under RCP8.5 at Viana do Castelo (3.55 m) but 0.31 m above the same event at Aveiro (3.22 m), so the figure for Caminha→Aveiro probably overstates the flooding around the Ria;
+- the baseline, 1.80 m, leaves out today's mean sea level. With the highest tide and the 2024 level it would be 2.18 m, which would make the newly inundated area smaller.
+
+These figures will be recomputed once, with the levels changed together, rather than piecemeal.
 
 **Definition used**
 
 ```
-newly inundated land = (connected below 3.53 m NMM) AND NOT (connected below 1.80 m NMM)
-gross                = (connected below 3.53 m NMM)          <- includes the sea
-baseline water       = (connected below 1.80 m NMM)
+newly inundated land = (connected below 3.53 m) AND NOT (connected below 1.80 m)
+gross                = (connected below 3.53 m)          <- includes the sea
+baseline water       = (connected below 1.80 m)
+                       (heights above the Cascais 1938 datum)
 ```
 
 Both passes follow the water from the sea, so neither includes closed

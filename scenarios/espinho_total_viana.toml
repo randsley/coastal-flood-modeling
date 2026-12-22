@@ -1,0 +1,24 @@
+# Espinho at the published 100-year total water level for 2071-2100 under RCP8.5, high end. Run it from the repository root with
+#
+#   uv run coastal-flood run --config scenarios/espinho_total_viana.toml
+#
+# One of four Espinho examples with published levels; see
+# website/reference-levels.md. They share today's water: the highest
+# astronomical tide at Leixões, 3.95 m ZH (Luís et al. 2022, Table 1), raised by
+# the 2024 mean sea level at Cascais, 0.233 m above the Cascais 1938 datum, so
+# 3.95 + 0.233 - 2.0 = 2.18 m above the datum. espinho.toml explains the other
+# settings.
+
+dem = "../portugal_coast_wgs84.vrt"
+output = "../output/espinho_total_viana"
+bounds = [-8.70, 40.95, -8.60, 41.03]
+downsample = 1
+
+[scenario]
+level_zh = 5.55   # 3.55 m above the Cascais 1938 datum, + 2.0 for ZH
+level_source = "Antunes & Lemos (2025), Table 4: 100-year extreme total water level, no waves, 2071-2100, RCP8.5, at Viana do Castelo, 3.55 m above the Cascais 1938 datum. Espinho has no site of its own; it lies between Aveiro (3.22 m) and Viana do Castelo (3.55 m), so this is the high end of a range"
+datum_offset = 2.0
+
+[baseline]
+tide_zh = 3.95
+slr = 0.233

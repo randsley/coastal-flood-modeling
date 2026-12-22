@@ -61,6 +61,52 @@ def test_mistakes_are_reported(tmp_path, text, message):
         load_config(write(tmp_path, text))
 
 
+LEVEL = SCENARIO.replace("tide_zh = 1\nsurge = 0.5\nslr = 0.0\n",
+                         'level_zh = 1.5\nlevel_source = "a published total"\n')
+BASELINE = "[baseline]\ntide_zh = 1\n"
+
+
+@pytest.mark.parametrize("text, message", [
+    (LEVEL, "baseline.tide_zh"),
+    (LEVEL.replace("level_zh = 1.5", "level_zh = 1.5\nslr = 0.2") + BASELINE,
+     "not both"),
+    (LEVEL.replace('level_source = "a published total"\n', "") + BASELINE,
+     "scenario.level_source"),
+    (LEVEL + 'slr_reference = "AR6"\n' + BASELINE, "use level_source"),
+    (SCENARIO + 'level_source = "x"\n', "needs level_zh"),
+    (SCENARIO + "tide_source = 3.8\n", "must be text"),
+    (SCENARIO.replace("surge = 0.5\n", ""), "scenario.surge"),
+])
+def test_level_mistakes_are_reported(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        load_config(write(tmp_path, text))
+
+
+def test_a_total_level_is_the_same_scenario(tmp_path):
+    """level_zh gives the raster of the tide, surge and rise that add up to it."""
+    write_dem(tmp_path)
+    parts = SCENARIO + 'tide_source = "t"\nsurge_source = "s"\nslr_reference = "r"\n'
+    assert main(["run", "--config", str(write(tmp_path, parts + BASELINE)),
+                 "--output", str(tmp_path / "parts")]) == 0
+    config = load_config(write(tmp_path, LEVEL + BASELINE))
+    assert (config.tide_zh, config.surge, config.slr) == (1.5, 0.0, 0.0)
+    assert config.level_zh == 1.5 and config.sources == {"level": "a published total"}
+    assert main(["run", "--config", str(write(tmp_path, LEVEL + BASELINE)),
+                 "--output", str(tmp_path / "level")]) == 0
+    with rasterio.open(tmp_path / "parts" / "flood.tif") as a, \
+            rasterio.open(tmp_path / "level" / "flood.tif") as b:
+        assert np.array_equal(a.read(1), b.read(1))
+        tags_a, tags_b = a.tags(), b.tags()
+    assert (tags_a["TIDE_SOURCE"], tags_a["SURGE_SOURCE"],
+            tags_a["SLR_REFERENCE"]) == ("t", "s", "r")
+    assert tags_b["LEVEL_SOURCE"] == "a published total"
+    assert tags_b["WATER_LEVEL_ZH"] == "1.500"
+    for key in ("FLOOD_THRESHOLD_NMM", "BASELINE_THRESHOLD_NMM", "AREA_NEW_KM2"):
+        assert tags_a[key] == tags_b[key]
+    page = (tmp_path / "level" / "flood.html").read_text(encoding="utf-8")
+    assert "Total water level: 1.5m (ZH)" in page
+
+
 def test_run_writes_the_outputs(tmp_path):
     write_dem(tmp_path)
     assert main(["run", "--config", str(write(tmp_path, SCENARIO))]) == 0
