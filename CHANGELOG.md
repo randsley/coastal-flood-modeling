@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker container for reproducible environment
 
 ### Added
+- **Critical-level raster.** With `critical_level = true`, a run also writes
+  `critical_level.tif` (or `tile_NNN_critical.tif` and `merged_critical.vrt`):
+  the lowest water level at which each pixel floods, in metres above the
+  Cascais 1938 datum. Thresholding it at any level gives the same extent as a
+  run at that level, so one pass serves every scenario. Values are cut off at
+  `critical_level_max` (default 10 m), a storage choice. Tiles are computed
+  again until the levels they share stop falling, and give the same raster as
+  a single pass while holding one tile in memory. Python computes it with
+  scikit-image, which is a dependency again; Julia with a priority queue. A
+  single pass is limited to 50 million pixels; larger regions need `[tiles]`.
 - **Published total water levels.** `[scenario]` takes `level_zh`, a total
   level above Hydrographic Zero, with `level_source`, instead of `tide_zh`,
   `surge` and `slr`. Giving both forms is an error, and with `level_zh`,
@@ -47,6 +57,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   levels changed together.
 
 ### Fixed
+- **Reads of the mosaic depended on where they started.** The WGS84 mosaic is
+  a warped VRT. GDAL warps each of its blocks the same way every time, but it
+  warps a large read in one piece, approximating the reprojection over the
+  whole read, so the source pixel chosen for a place could differ between a
+  read that starts there and one that starts kilometres away: about 1% of the
+  pixels in a test at Espinho. Tiles therefore saw slightly different ground
+  from a single pass over the same place. Both languages now read the mosaic
+  one block at a time, which keeps the heights the same whatever the window;
+  decimated reads still keep every n-th pixel from the raster's corner. Reads
+  at full resolution take about 1.6 times as long, and at `downsample = 4`
+  about as long as before. Figures on the real DEM change slightly, and the
+  published ones will be recomputed with the other changes to the levels. A read clipped at the raster's far
+  edge now also ends on a whole output pixel.
 - **The mosaic's grid moved whenever tiles were added.** `build-vrt` let GDAL
   choose the pixel size and corner of `portugal_coast_wgs84.vrt` from the
   extent of the tiles, so with `downsample > 1` runs on different sets of tiles

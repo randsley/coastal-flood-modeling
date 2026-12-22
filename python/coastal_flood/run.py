@@ -10,6 +10,12 @@ from .access import (
     save_site_table,
 )
 from .config import load_config
+from .critical import (
+    check_window,
+    critical_level_on_vrt,
+    process_critical_tiles,
+    save_critical_geotiff,
+)
 from .exposure import (
     assess_buildings,
     print_exposure_summary,
@@ -57,6 +63,8 @@ def run_config(path, output=None):
     if not config.dem.is_file():
         raise FileNotFoundError(
             f"DEM not found: {config.dem}. Build it with `coastal-flood build-vrt`.")
+    if config.critical_level and config.tile_size is None:
+        check_window(config.dem, config.bounds, config.downsample)
     output.mkdir(parents=True, exist_ok=True)
 
     levels = (config.tide_zh, config.surge, config.slr)
@@ -84,6 +92,12 @@ def run_config(path, output=None):
             save_depth_geotiff(depth, transform, metadata, output / "depth.tif")
         if config.html_maps:
             save_html_map(mask, metadata, output / "flood.html", depth=depth)
+        if config.critical_level:
+            level, nodata_mask, transform, crs = critical_level_on_vrt(
+                config.dem, config.bounds, config.downsample)
+            save_critical_geotiff(level, nodata_mask, transform, crs,
+                                  output / "critical_level.tif",
+                                  config.critical_level_max)
         _exposure(config, output / "depth.tif", output / "flood.tif", output, metadata)
         return metadata
 
@@ -98,6 +112,10 @@ def run_config(path, output=None):
                            "failed; the totals are incomplete")
     merge_tiles_to_vrt([output / f"tile_{tile.index:03d}.tif" for tile in tiles],
                        output / "merged.vrt")
+    if config.critical_level:
+        critical = process_critical_tiles(
+            config.dem, tiles, output, config.downsample, config.critical_level_max)
+        merge_tiles_to_vrt(critical["files"], output / "merged_critical.vrt")
     if config.depth:
         merge_tiles_to_vrt(
             [output / f"tile_{tile.index:03d}_depth.tif" for tile in tiles],

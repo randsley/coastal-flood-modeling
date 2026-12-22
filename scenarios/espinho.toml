@@ -11,6 +11,10 @@ bounds = [-8.70, 40.95, -8.60, 41.03]   # min_lon, min_lat, max_lon, max_lat
 downsample = 1                          # n reads every n-th pixel
 html_maps = true
 depth = true                            # also write depth.tif, the static flood depth
+# critical_level = true                 # also write critical_level.tif, the lowest
+#                                       # water level at which each pixel floods
+# critical_level_max = 10.0             # m above the datum; higher ground is written
+#                                       # as this value
 
 # The scenario of the published figures: 3.8 + 0.6 + 1.13 - 2.0 = 3.53 m above the
 # Cascais 1938 datum. It stays as it is until the figures are recomputed; the

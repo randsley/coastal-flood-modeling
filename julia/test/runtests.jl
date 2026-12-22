@@ -470,3 +470,5 @@ include("exposure.jl")
 include("sections.jl")
 
 include("access.jl")
+
+include("critical.jl")

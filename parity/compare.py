@@ -43,6 +43,7 @@ TRANSFORM_TOLERANCE_DEG = 1e-12
 DEPTH_TOLERANCE_M = 1e-6
 BUILDING_RTOL = 1e-9
 MIN_BUILDINGS = 5
+MIN_LEVELS = 50
 TEXT_FIELDS = ("building_id", "class", "class_source")
 COUNT_FIELDS = ("pixels", "flooded_pixels")
 
@@ -74,10 +75,12 @@ def differences(python_file, julia_file):
             if n:
                 found.append(f"NoData differs in {n} of {pixels_a.size} pixels")
             both = ~empty_a & ~empty_b
+            exact = "critical" in Path(python_file).name
+            tolerance = 0.0 if exact else DEPTH_TOLERANCE_M
             if both.any():
                 worst = float(np.abs(pixels_a[both] - pixels_b[both]).max())
-                if not worst <= DEPTH_TOLERANCE_M:
-                    found.append(f"depths differ by up to {worst:g} m")
+                if not worst <= tolerance:
+                    found.append(f"values differ by up to {worst:g} m")
             else:
                 found.append("no depth anywhere: the check would pass trivially")
             return found, None
@@ -261,6 +264,76 @@ def map_differences(python_file, julia_file):
     return []
 
 
+def critical_checks(output_dir):
+    """
+    Check the critical-level rasters of one implementation: thresholds give
+    connected_flood at MIN_LEVELS levels or more, ground heights among them,
+    and the run's flood classes; a tiled raster equals the single region's.
+    """
+    import tomllib
+
+    from coastal_flood import compute_thresholds, connected_flood, load_config
+    from coastal_flood.critical import critical_level_on_vrt
+    from coastal_flood.dem import read_dem_window
+    from coastal_flood.flood import CRITICAL_LEVEL_MAX_M
+
+    lines = []
+    cases = Path(__file__).parent / "cases"
+    for name, mask_name in (("critical_level.tif", "flood.tif"),
+                            ("merged_critical.vrt", "merged.vrt")):
+        for path in sorted(output_dir.rglob(name)):
+            case = path.parent.name
+            with open(cases / f"{case}.toml", "rb") as f:
+                config = tomllib.load(f)
+            maximum = config.get("critical_level_max", CRITICAL_LEVEL_MAX_M)
+            with rasterio.open(path) as src:
+                level, transform = src.read(1), src.transform
+            with rasterio.open(path.parent / mask_name) as src:
+                mask = src.read(1)
+            c = load_config(cases / f"{case}.toml")
+            levels = compute_thresholds(c.tide_zh, c.surge, c.slr, c.datum_offset,
+                                        c.baseline_tide_zh, c.baseline_surge,
+                                        c.baseline_slr)
+            found = []
+            valid = ~np.isnan(level)
+            for threshold, classes in (("flood_threshold", (1, 2)),
+                                       ("baseline_threshold", (2,))):
+                wet = level < float(levels[threshold])
+                n = np.count_nonzero((wet != np.isin(mask, classes)) & valid)
+                if n:
+                    found.append(f"{n} pixels disagree with {mask_name} at {threshold}")
+            if name == "critical_level.tif":
+                dem, nodata, *_ = read_dem_window(
+                    cases / config["dem"], config["bounds"],
+                    config.get("downsample", 1))
+                heights = np.unique(dem[~nodata & (dem < maximum)])
+                levels = np.unique(np.concatenate([
+                    heights[np.linspace(0, heights.size - 1, MIN_LEVELS).astype(int)],
+                    np.linspace(dem[~nodata].min() - 0.1, maximum, MIN_LEVELS)]))
+                bad = [float(x) for x in levels
+                       if not np.array_equal((level < x) & valid,
+                                             connected_flood(dem, float(x), nodata)
+                                             & valid)]
+                if bad:
+                    found.append(f"thresholds differ from connected_flood at {bad[:3]}")
+                lines.append(f"{'FAIL' if found else 'ok  '} {case}/{name} against "
+                             f"connected_flood at {levels.size} levels "
+                             f"{'; '.join(found)}".rstrip())
+            else:
+                single, nodata, single_transform, _ = critical_level_on_vrt(
+                    cases / config["dem"], config["bounds"],
+                    config.get("downsample", 1))
+                single = np.minimum(single, np.float32(maximum))
+                single[nodata] = np.nan
+                if not (single_transform == transform
+                        and np.array_equal(single, level, equal_nan=True)):
+                    found.append("differs from a single pass over the region")
+                lines.append(f"{'FAIL' if found else 'ok  '} {case}/{name} against "
+                             f"{mask_name} and a single pass "
+                             f"{'; '.join(found)}".rstrip())
+    return lines
+
+
 def main(python_dir, julia_dir):
     python_dir, julia_dir = Path(python_dir), Path(julia_dir)
     files = {d: {p.relative_to(d) for p in d.rglob("*.tif")}
@@ -298,6 +371,10 @@ def main(python_dir, julia_dir):
             found = compare(python_dir / name, julia_dir / name)
             failed = failed or bool(found)
             print(f"{'FAIL' if found else 'ok  '} {name} {'; '.join(found)}".rstrip())
+
+    for line in critical_checks(python_dir):
+        failed = failed or line.startswith("FAIL")
+        print(line)
 
     # An all-dry result would match trivially.
     for case, seen in classes.items():

@@ -59,6 +59,21 @@ Tiles are numbered from the south-west corner, west to east and then south to no
 
 The figure to quote is printed at the end as "NEWLY INUNDATED LAND (total)". The gross figure includes the sea and the estuaries.
 
+## Critical level
+
+With `critical_level = true` a tiled run also writes `tile_NNN_critical.tif` and `merged_critical.vrt`, the lowest water level at which each pixel floods (see [Method](method.md#critical-level-every-water-level-at-once)). Tiles are computed again until the levels they share stop falling (three to five rounds in the runs below), and the result equals a single pass over the region.
+
+Python's version needs about 100 bytes a pixel of the largest tile and Julia's less. Most of the time goes to reading the mosaic, which is read again each time a tile is recomputed, so fewer, larger tiles are not always faster. A single pass is limited to 50 million pixels; above that, add a `[tiles]` table.
+
+Measured in December 2026 on a laptop (Apple silicon, 8 cores, 16 GB):
+
+| Region | Tiles | Pixels | Rounds, tile runs | Python | Julia |
+|---|---|---|---|---|---|
+| Espinho, 50 cm | 0.02° (20 tiles) | 3.95 × 10⁸ | 3, 43 | 4.7 min, 4.8 GB | 2.9 min, 2.1 GB |
+| Caminha→Aveiro, 2 m | 0.15° (44 tiles) | 2.28 × 10⁹ | 5, 102 | 74 min, 6.7 GB | 56 min, 5.8 GB |
+
+The Espinho raster gives the same 6,844,674 newly inundated pixels at 3.53 m and 1.80 m as the classified raster of a single run, pixel for pixel. A single run of the flood itself took 46 seconds and 4.5 GB.
+
 ## From code
 
 ```julia

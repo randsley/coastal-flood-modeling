@@ -1,14 +1,6 @@
 # GeoTIFF and HTML map output.
 
 
-"""
-    save_flood_geotiff(mask, geotransform, metadata, output_file; compress=true)
-
-Save the classified flood mask as a GeoTIFF.
-
-Band values: 0 dry land, 1 newly inundated land, 2 baseline water. The CRS, the
-thresholds and the areas come from `metadata`.
-"""
 # GeoTIFF tag for the source of each part of the level.
 const SOURCE_TAGS = Dict("tide" => "TIDE_SOURCE", "surge" => "SURGE_SOURCE",
                          "slr" => "SLR_REFERENCE", "level" => "LEVEL_SOURCE")
@@ -25,6 +17,14 @@ function source_tags(metadata::Dict)
 end
 
 
+"""
+    save_flood_geotiff(mask, geotransform, metadata, output_file; compress=true)
+
+Save the classified flood mask as a GeoTIFF.
+
+Band values: 0 dry land, 1 newly inundated land, 2 baseline water. The CRS, the
+thresholds and the areas come from `metadata`.
+"""
 function save_flood_geotiff(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64},
                             metadata::Dict, output_file::String; compress::Bool=true)
     nx, ny = size(mask)

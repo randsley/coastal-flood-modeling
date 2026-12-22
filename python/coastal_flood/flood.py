@@ -3,6 +3,13 @@
 import numpy as np
 from scipy import ndimage
 
+#: Default cut-off of the critical-level raster, in metres above the DEM datum.
+#: A storage choice, not a physical value: ground that floods only at this level
+#: or higher is written as this level, so that high ground compresses well. It
+#: is over twice the highest published total water level on the
+#: reference-levels page (3.55 m), and thresholds up to it are exact.
+CRITICAL_LEVEL_MAX_M = 10.0
+
 # Neighbourhoods for connected_to.
 EDGES = ndimage.generate_binary_structure(2, 1)
 EDGES_AND_CORNERS = ndimage.generate_binary_structure(2, 2)
@@ -169,3 +176,50 @@ def _dilate_one_pixel(mask):
     out[:, 1:] |= shifted[:, :-1]
     out[:, :-1] |= shifted[:, 1:]
     return out
+
+
+def critical_level(dem, nodata_mask=None, border_allowed=None,
+                   nodata_border_allowed=None, seed_levels=None):
+    """
+    The lowest water level at which each pixel floods.
+
+    For every pixel this is the lowest, over all paths from a water source,
+    of the highest ground on the path: a morphological reconstruction by
+    erosion. Thresholding it gives `connected_flood` for any level:
+    ``critical_level(dem, m) < float(L)`` equals ``connected_flood(dem, L, m)``.
+    The sources are those of `flood_sources`, whatever their height.
+
+    Parameters
+    ----------
+    dem : numpy.ndarray (float32)
+        Elevation, NoData already replaced by a high value.
+    nodata_mask, border_allowed, nodata_border_allowed : numpy.ndarray, optional
+        As for `connected_flood`.
+    seed_levels : numpy.ndarray, optional
+        Known upper bounds of the result, inf where there is none: a tile's
+        pixels shared with its neighbours, from their results. They act as
+        sources at that level.
+
+    Returns
+    -------
+    numpy.ndarray (float32)
+        In the datum of `dem`; inf everywhere if there is no source at all.
+        NoData pixels get a value too: mask them afterwards.
+    """
+    from skimage.morphology import reconstruction
+
+    if dem.ndim != 2 or min(dem.shape) < 3:
+        raise ValueError("DEM must be 2D and at least 3x3 pixels")
+    dem = np.asarray(dem, dtype=np.float32)
+    inf = np.float32(np.inf)
+    level = flood_sources(dem, inf, nodata_mask, border_allowed, True,
+                          nodata_border_allowed)
+    marker = np.where(level, dem, inf)
+    if seed_levels is not None:
+        marker = np.minimum(marker, np.maximum(seed_levels.astype(np.float32), dem))
+    seeded = np.isfinite(marker)
+    if not seeded.any():
+        return np.full(dem.shape, inf)
+    marker[~seeded] = max(dem.max(), marker[seeded].max())
+    return reconstruction(marker, dem, method="erosion",
+                          footprint=np.ones((3, 3))).astype(np.float32)
