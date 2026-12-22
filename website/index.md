@@ -31,8 +31,8 @@ A scenario file describes a run, and Python and Julia both read it. They give id
 === "Julia"
 
     ```bash
-    julia --project=. -e 'using Pkg; Pkg.instantiate()'   # first time only
-    julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
+    julia --project=julia -e 'using Pkg; Pkg.instantiate()'   # first time only
+    julia --project=julia julia/bin/coastal_flood.jl run --config scenarios/espinho.toml
     ```
 
 ## Where to go next

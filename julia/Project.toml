@@ -1,7 +1,7 @@
 name = "CoastalFlood"
 uuid = "d09cf568-cd5f-4b72-9d5e-40ea675d8ca1"
 authors = ["Nigel Randsley"]
-version = "3.0.0"
+version = "3.0.1"
 
 [deps]
 ArchGDAL = "c9ce4bd3-c3d5-55b8-8973-c0e20141b8c3"

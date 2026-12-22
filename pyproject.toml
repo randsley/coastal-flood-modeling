@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "coastal-flood"
-version = "3.0.0"
+version = "3.0.1"
 description = "Coastal flood simulation for Portuguese coastal zones"
 readme = "README.md"
 license = "MIT"

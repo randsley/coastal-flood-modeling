@@ -57,7 +57,11 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
       - uses: julia-actions/julia-buildpkg@v1
+        with:
+          project: julia
       - uses: julia-actions/julia-runtest@v1
+        with:
+          project: julia
 
   parity:
     name: Python-Julia parity
@@ -73,10 +77,10 @@ jobs:
           version: '1'
       - uses: julia-actions/cache@v3
       - run: python -m pip install .
-      - run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=julia -e 'using Pkg; Pkg.instantiate()'
       - run: python parity/make_dems.py
       - run: python parity/run_cases.py parity-out/python
-      - run: julia --project=. parity/run_cases.jl parity-out/julia
+      - run: julia --project=julia parity/run_cases.jl parity-out/julia
       - run: python parity/compare.py parity-out/python parity-out/julia
       - uses: actions/upload-artifact@v7
         if: failure()

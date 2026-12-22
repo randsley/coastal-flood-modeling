@@ -3,7 +3,7 @@
   "description": "Coastal flood simulation for Portugal on the 50 cm LiDAR terrain models of the Direção-Geral do Território (DGT). Floods land below a chosen water level (tide, storm surge and sea-level rise) when it is connected to the sea, with tiling for regions of several billion pixels. Estimates the impact: flooded buildings and their damage (JRC depth-damage functions for Portugal, in 2025 euros), affected residents from the 2021 census, critical sites, and homes cut off from fire stations by flooded roads. Writes GeoTIFFs, an interactive impact map and a two-page scenario report in Portuguese and English. Implemented as a Python package and a Julia package that give identical results.",
   "license": "MIT",
   "upload_type": "software",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "keywords": [
     "coastal flooding",
     "flood modeling",

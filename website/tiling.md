@@ -7,7 +7,7 @@ A region longer than about 50 km does not fit in memory at once, so it is run in
 ```bash
 uv run coastal-flood run --config scenarios/caminha_aveiro.toml
 # or
-julia --project=. bin/coastal_flood.jl run --config scenarios/caminha_aveiro.toml
+julia --project=julia julia/bin/coastal_flood.jl run --config scenarios/caminha_aveiro.toml
 ```
 
 For your own region, copy that file and change what differs:

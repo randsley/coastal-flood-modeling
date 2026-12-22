@@ -1,9 +1,11 @@
 # One map of the whole impact: depth, damage, access, roads and critical sites.
 #
 # The same data as python/coastal_flood/impact.py, in the same page: the
-# template impact_map.html of the Python package, which holds the data as JSON.
+# template impact_map.html, which holds the data as JSON. assets/ keeps a copy of
+# the Python package's file, because a registered package is installed without
+# the rest of the repository; a test checks that the two are identical.
 
-const TEMPLATE_PATH = joinpath(@__DIR__, "..", "python", "coastal_flood", "impact_map.html")
+const TEMPLATE_PATH = joinpath(@__DIR__, "..", "assets", "impact_map.html")
 include_dependency(TEMPLATE_PATH)
 const IMPACT_TEMPLATE = read(TEMPLATE_PATH, String)
 

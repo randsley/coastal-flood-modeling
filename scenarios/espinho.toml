@@ -1,7 +1,7 @@
 # Espinho municipality at native 50 cm. Run it from the repository root with
 #
 #   uv run coastal-flood run --config scenarios/espinho.toml
-#   julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
+#   julia --project=julia julia/bin/coastal_flood.jl run --config scenarios/espinho.toml
 #
 # Relative paths are relative to this file. Levels are in metres.
 

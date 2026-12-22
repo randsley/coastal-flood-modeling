@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!-- Filled in by save_impact_map, in Python and in Julia: both replace the data
+     placeholder below with the same JSON. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coastal flood impact</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; color: #222; }
+  #map { height: 100vh; }
+  .panel { background: #fff; padding: 10px 12px; border-radius: 5px; width: 270px;
+           box-shadow: 0 0 12px rgba(0,0,0,.25); max-height: calc(100vh - 190px);
+           overflow-y: auto; box-sizing: border-box; }
+  .panel summary { font-weight: 600; cursor: pointer; }
+  dl { margin: 6px 0; display: grid; grid-template-columns: auto auto; gap: 2px 8px; }
+  dt { color: #555; }
+  dd { margin: 0; text-align: right; font-weight: 600; }
+  .panel p { margin: 6px 0; color: #555; font-size: 12px; }
+  .panel fieldset { border: 0; padding: 0; margin: 6px 0; }
+  .panel legend, .panel h4 { padding: 0; margin: 8px 0 2px; font-weight: 600; font-size: 13px; }
+  .panel label { display: block; }
+  .key { display: flex; align-items: center; gap: 8px; }
+  .key i { flex: 0 0 22px; height: 14px; box-sizing: border-box; }
+  .key i.line { height: 0; border-top: 4px solid #111; }
+  .key i.closed-car { border-top-style: dashed; }
+  .key i.closed-none { border-top: 2px solid #777; }
+  .site { box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%;
+          border: 2px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.7);
+          font: 700 11px/18px system-ui, sans-serif; text-align: center;
+          background: #fff; color: #222; }
+  .key i.site { height: 22px; }
+  .site.operational { border-color: #222; }
+  .site.flooded { background: #800026; color: #fff; }
+  .site.cut_off { background: #111; color: #fff; }
+  .site.unknown { background: #ddd; border-color: #777; }
+  .panel ul { margin: 4px 0; padding: 0; list-style: none; }
+  .panel li button { all: unset; cursor: pointer; color: #1a5fb4; }
+  .panel li button:hover, .panel li button:focus-visible { text-decoration: underline; }
+  @media (max-width: 700px) { .leaflet-bottom.leaflet-left { bottom: 48px; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+const data = JSON.parse(document.getElementById('data').textContent);
+const map = L.map('map', {preferCanvas: true});
+map.fitBounds(data.bounds);
+
+const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const streets = L.tileLayer(esri + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', maxZoom: 19}).addTo(map);
+const satellite = L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 19});
+map.attributionControl.addAttribution(
+  'Buildings, roads and sites &copy; OpenStreetMap contributors (ODbL) | Terrain: DGT');
+
+// Small DOM helper. Names come from OpenStreetMap or the user, so they are
+// always set as text, never as HTML.
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attributes || {})) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+const words = s => s.replace(/_/g, ' ');
+const integer = v => Math.round(v).toLocaleString('en-GB');
+const km = v => v === null ? 'no route' : (v / 1000).toFixed(1) + ' km';
+function facts(title, rows) {
+  const list = el('dl');
+  for (const [k, v] of rows) list.append(el('dt', {}, k), el('dd', {}, v));
+  return el('div', {}, el('b', {}, title), list);
+}
+
+const DEPTH = [['#fecc5c', '0–0.3 m'], ['#fd8d3c', '0.3–1 m'],
+               ['#e31a1c', '1–2 m'], ['#800026', 'over 2 m']];
+const DAMAGE = [[0, '#d9cffa', 'up to €10,000'], [1e4, '#a593f0', '€10,000–50,000'],
+                [5e4, '#6a4ce2', '€50,000–250,000'], [2.5e5, '#2f1a86', 'over €250,000']];
+const ACCESS = {cut_off: ['#111111', 'cut off'], detour: ['#257de0', 'long detour']};
+
+// Today's water, below the depth
+const WATER = '#2979c9';
+const water = data.water && L.layerGroup(
+  data.water.map(d => L.imageOverlay(d.png, d.bounds, {opacity: .45, zIndex: 0}))).addTo(map);
+
+// Depth
+const depth = L.layerGroup(data.depth.map(d => L.imageOverlay(d.png, d.bounds, {opacity: .8})));
+depth.addTo(map);
+
+// Roads
+const ROAD = {all: {color: '#111', weight: 4}, car: {color: '#111', weight: 4, dashArray: '7 6'},
+              none: {color: '#777', weight: 2}};
+const access = data.access;
+const roads = L.layerGroup((data.roads || []).map(r =>
+  L.polyline(r.line, ROAD[r.closed_to]).bindPopup(() => facts('Flooded road', [
+    ['Greatest depth', r.depth_m.toFixed(2) + ' m'],
+    ['Closed to', {all: 'all vehicles', car: 'cars', none: 'no one'}[r.closed_to]]]))));
+
+// Buildings, coloured by one property at a time
+let colouring = 'damage';
+function buildingStyle(b) {
+  let colour = null;
+  if (colouring === 'damage') {
+    if (b.depth_m > 0) colour = DAMAGE.filter(d => b.damage_eur >= d[0]).pop()[1];
+  } else {
+    colour = (ACCESS[b['access_' + colouring]] || [null])[0];
+  }
+  return colour ? {stroke: true, fill: true, color: colour, weight: 1.5, fillColor: colour, fillOpacity: .9}
+                : {stroke: false, fill: false};
+}
+const shapes = data.buildings.map(b => {
+  const shape = L.polygon(b.rings, buildingStyle(b));
+  shape.building = b;
+  return shape.bindPopup(() => {
+    const rows = [['Type', b.class],
+                  ['Greatest depth', b.depth_m > 0 ? b.depth_m.toFixed(2) + ' m' : 'dry'],
+                  ['Damage', '€' + integer(b.damage_eur)]];
+    if (access) rows.push(['Emergency vehicles', words(b.access_emergency)],
+                          ['Cars', words(b.access_car)],
+                          ['Route on dry roads', km(b.distance_dry_m)],
+                          ['Emergency route, flooded', km(b.distance_emergency_m)]);
+    return facts('Building ' + b.id, rows);
+  });
+});
+const buildings = L.layerGroup(shapes).addTo(map);
+if (access) roads.addTo(map);
+
+// Critical sites
+const LETTER = {school: 'S', kindergarten: 'K', hospital: 'H', health_centre: '+',
+                care_home: 'C', fire_station: 'F', ambulance_station: 'A'};
+const affected = L.layerGroup(), others = L.layerGroup();
+for (const s of data.sites || []) {
+  const title = (s.name || 'Unnamed') + ', ' + words(s.category) + ': ' + words(s.status);
+  s.marker = L.marker([s.lat, s.lon], {title, alt: title, icon: L.divIcon({
+    className: 'site ' + s.status, html: LETTER[s.category], iconSize: [22, 22]})});
+  s.marker.bindPopup(() => facts(s.name || 'Unnamed', [
+    ['Type', words(s.category)], ['Status', words(s.status)],
+    ['Depth', s.depth_m > 0 ? s.depth_m.toFixed(2) + ' m' : 'dry'],
+    ['Emergency vehicles', words(s.access_emergency)], ['Cars', words(s.access_car)],
+    ['Route on dry roads', km(s.distance_dry_m)],
+    ['Emergency route, flooded', km(s.distance_emergency_m)]]));
+  s.marker.addTo(s.status === 'flooded' || s.status === 'cut_off' ? affected : others);
+}
+affected.addTo(map);
+
+const overlays = {'Flood depth': depth, 'Buildings': buildings};
+if (water) overlays["Today's highest tide"] = water;
+if (access) Object.assign(overlays, {'Flooded roads': roads,
+  'Sites flooded or cut off': affected, 'Other critical sites': others});
+L.control.layers({'Streets': streets, 'Satellite': satellite}, overlays,
+                 {position: 'topleft'}).addTo(map);
+L.control.scale({imperial: false, position: 'bottomright'}).addTo(map);
+
+// Panels
+function panel(position, content) {
+  const control = L.control({position});
+  control.onAdd = () => {
+    const box = el('div', {class: 'panel'}, content);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  };
+  control.addTo(map);
+}
+const wide = window.innerWidth > 700;
+function fold(title, ...children) {
+  const node = el('details', {}, el('summary', {}, title), ...children);
+  node.open = wide;
+  return node;
+}
+
+const t = data.totals, sc = data.scenario;
+const rows = [['Buildings flooded', integer(t.buildings_affected)],
+              ['Damage, ' + t.price_year + ' prices', t.damage_eur < 1e6 ? '€' + (Math.round(t.damage_eur / 1e3) * 1e3).toLocaleString('en')
+                : '€' + (t.damage_eur / 1e6).toFixed(1) + ' million']];
+if (t.residents_affected !== null)
+  rows.push(['Residents in flooded homes', integer(t.residents_affected)]);
+if (access && t.residents_affected !== null)
+  rows.push(['Residents cut off from emergency vehicles', integer(access.residents_cut_off_emergency)],
+            ['of these, in dry homes', integer(access.residents_cut_off_dry_emergency)],
+            ['Residents cut off from cars', integer(access.residents_cut_off_car)]);
+if (access) rows.push(['Road closed to emergency vehicles', access.road_km_closed_emergency.toFixed(1) + ' km']);
+const results = facts('', rows);
+results.append(el('p', {}, `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. ` +
+  'The depth assumes the water stays at its peak, so these figures are upper bounds. ' +
+  'Residents are estimates. Buildings missing from OpenStreetMap are not counted.'));
+const hit = (data.sites || []).filter(s => s.status === 'flooded' || s.status === 'cut_off');
+if (hit.length) {
+  const list = el('ul');
+  for (const s of hit) {
+    const go = el('button', {type: 'button'}, s.name || 'Unnamed ' + words(s.category));
+    go.onclick = () => { affected.addTo(map); map.setView([s.lat, s.lon], 16); s.marker.openPopup(); };
+    list.append(el('li', {}, go, ` (${words(s.category)}, ${words(s.status)})`));
+  }
+  results.append(el('details', {}, el('summary', {}, `${hit.length} sites flooded or cut off`), list));
+}
+panel('topright', fold('Flood impact', results));
+
+const key = el('div');
+const swatch = colour => {
+  const i = el('i'); i.style.background = colour; return i;
+};
+const entry = (mark, text) => el('div', {class: 'key'}, mark, el('span', {}, text));
+function drawKey() {
+  key.replaceChildren();
+  if (colouring === 'damage') DAMAGE.forEach(d => key.append(entry(swatch(d[1]), d[2])));
+  else Object.values(ACCESS).forEach(a => key.append(entry(swatch(a[0]), a[1])));
+}
+drawKey();
+const legend = el('div', {}, el('h4', {}, 'Depth'),
+                  ...DEPTH.map(d => entry(swatch(d[0]), d[1])));
+if (water) {
+  const mark = swatch(WATER); mark.style.opacity = .45;
+  legend.append(entry(mark, "today's highest tide, as modelled"),
+    el('p', {}, 'The blue ends offshore where the terrain survey does. It can include fields that sluices or pumps keep dry.'));
+}
+if (access) {
+  const choice = el('fieldset', {}, el('legend', {}, 'Colour buildings by'));
+  for (const [value, text] of [['damage', 'damage'], ['emergency', 'access by emergency vehicles'],
+                               ['car', 'access by car']]) {
+    const input = el('input', {type: 'radio', name: 'colouring', value});
+    input.checked = value === colouring;
+    input.onchange = () => {
+      colouring = value;
+      shapes.forEach(s => s.setStyle(buildingStyle(s.building)));
+      drawKey();
+    };
+    choice.append(el('label', {}, input, ' ' + text));
+  }
+  const limit = access.depth_limits_m, site = s => el('i', {class: 'site ' + s});
+  legend.append(choice, key, el('h4', {}, 'Flooded roads'),
+    entry(el('i', {class: 'line'}), 'closed to all'),
+    entry(el('i', {class: 'line closed-car'}), 'closed to cars only'),
+    entry(el('i', {class: 'line closed-none'}), 'still passable'),
+    el('p', {}, `Limits: ${limit.emergency} m for emergency vehicles, ${limit.car} m for cars. ` +
+       `A long detour is over ${access.detour_m / 1000} km.`),
+    el('h4', {}, 'Critical sites'), entry(site('flooded'), 'flooded'),
+    entry(site('cut_off'), 'cut off'), entry(site('operational'), 'operational'),
+    entry(site('unknown'), 'unknown: no road found'),
+    el('p', {}, 'S school, K kindergarten, H hospital, + health centre, C care home, ' +
+       'F fire station, A ambulance station'));
+} else {
+  legend.append(el('h4', {}, 'Damage'), key);
+}
+panel('bottomleft', fold('Legend', legend));
+</script>
+</body>
+</html>
