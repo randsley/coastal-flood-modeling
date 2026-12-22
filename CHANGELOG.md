@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `julia/assets/` holds copies of the page templates and municipality names that
   it shares with the Python package, and a test checks that they match. The code
   and results are unchanged.
+- 3.0.1 has no GitHub release or Zenodo record, so `CITATION.cff`,
+  `.zenodo.json` and the README cite 3.0.0.
 
 ## [3.0.0] - 2026-12-22
 

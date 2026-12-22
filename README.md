@@ -133,7 +133,7 @@ If using this system for research, please cite:
   title        = {Coastal Flood Simulation System for Portuguese Coastal Zones},
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {3.0.1},
+  version      = {3.0.0},
   doi          = {10.5281/zenodo.18186744},
   url          = {https://doi.org/10.5281/zenodo.18186744}
 }
