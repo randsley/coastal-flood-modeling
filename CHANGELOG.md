@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+## [3.0.0] - 2026-12-22
+
+From flooded area to impact: buildings, damage, residents, critical sites and
+emergency access, a two-page scenario report in Portuguese and English, and a
+documentation site. The scripts are now a Python package and a Julia package
+that give identical results.
+
 ### Changed
 - The Caminha→Aveiro scenario reaches 8.42° W, 40.45° N and 42.03° N, because the
   old box cut the flood near Estarreja, Cacia, Vagos and Caminha. Newly inundated
@@ -111,6 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cover their contents.
 
 ### Fixed
+- `CITATION.cff` did not pass validation: two of its references had no authors.
 - **Water crossed tile borders where it should not.** A coarse pass over the
   region, reading every 16th pixel, decided where a tile's border let water in,
   and could step over a dyke. North of Aveiro 0.35 km² of newly flooded land was
