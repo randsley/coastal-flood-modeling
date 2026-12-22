@@ -2,14 +2,15 @@
 # Portuguese and in English.
 #
 # The same figures as python/coastal_flood/report.py, in the same pages: the
-# template report.html of the Python package, which holds the figures as JSON.
+# template report.html, which holds the figures as JSON. assets/ keeps copies of
+# the Python package's report.html and municipalities.csv (see impact.jl).
 
-const REPORT_PATH = joinpath(@__DIR__, "..", "python", "coastal_flood", "report.html")
+const REPORT_PATH = joinpath(@__DIR__, "..", "assets", "report.html")
 include_dependency(REPORT_PATH)
 const REPORT_TEMPLATE = read(REPORT_PATH, String)
 
 const MUNICIPALITIES_PATH =
-    joinpath(@__DIR__, "..", "python", "coastal_flood", "municipalities.csv")
+    joinpath(@__DIR__, "..", "assets", "municipalities.csv")
 include_dependency(MUNICIPALITIES_PATH)
 "Names by census code (INE's DTMN), from OpenStreetMap."
 const MUNICIPALITIES = Dict{String,String}(

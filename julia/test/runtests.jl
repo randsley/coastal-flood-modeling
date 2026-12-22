@@ -9,7 +9,7 @@ Runs against a small synthetic DEM so it needs no DGT data:
     (d) the generated HTML files decode as UTF-8;
     (e) the tiled total counts each pixel once.
 
-Run with `julia --project=. -e 'using Pkg; Pkg.test()'`.
+Run with `julia --project=julia -e 'using Pkg; Pkg.test()'` from the repository root.
 
 The layout mirrors python/tests/test_flood_simulation.py, including the synthetic DEM, so
 the two implementations are checked against the same expectations.
@@ -22,6 +22,19 @@ using Test
 
 @testset "code quality" begin
     Aqua.test_all(CoastalFlood)
+end
+
+# The page templates and the municipality names are shared with the Python
+# package; julia/assets holds copies so that the registered package is complete.
+# Skipped where the package is installed without the repository around it.
+const PYTHON_ASSETS = joinpath(@__DIR__, "..", "..", "python", "coastal_flood")
+if isdir(PYTHON_ASSETS)
+    @testset "assets match the Python package" begin
+        for file in ("impact_map.html", "report.html", "municipalities.csv")
+            @test read(joinpath(@__DIR__, "..", "assets", file)) ==
+                  read(joinpath(PYTHON_ASSETS, file))
+        end
+    end
 end
 
 include("config.jl")

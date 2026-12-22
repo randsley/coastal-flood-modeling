@@ -58,7 +58,7 @@ Julia 1.10 or later, and Python 3.12 or later with [uv](https://docs.astral.sh/u
 
 ```bash
 uv sync
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=julia -e 'using Pkg; Pkg.instantiate()'
 ```
 
 ### Running the Checks
@@ -66,16 +66,19 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```bash
 uv run pytest
 uv run ruff check
-julia --project=. -e 'using Pkg; Pkg.test()'
+julia --project=julia -e 'using Pkg; Pkg.test()'
 ```
 
-A change to one implementation needs the same change in the other. To check that
-they still give identical output:
+A change to one implementation needs the same change in the other. The page
+templates (`impact_map.html`, `report.html`) and `municipalities.csv` are kept in
+`python/coastal_flood/`; copy a changed one to `julia/assets/`, which the
+registered Julia package installs on its own (a Julia test fails until they
+match). To check that the two still give identical output:
 
 ```bash
 uv run python parity/make_dems.py
 uv run python parity/run_cases.py output/parity/python
-julia --project=. parity/run_cases.jl output/parity/julia
+julia --project=julia parity/run_cases.jl output/parity/julia
 uv run python parity/compare.py output/parity/python output/parity/julia
 ```
 

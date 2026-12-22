@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+## [3.0.1] - 2026-12-22
+
+### Changed
+- **The Julia package is in `julia/`** so that it can be registered in Julia's
+  General registry: `Pkg.add("CoastalFlood")`. Run it from the repository root
+  with `julia --project=julia`, for example
+  `julia --project=julia julia/bin/coastal_flood.jl run --config FILE`.
+  `julia/assets/` holds copies of the page templates and municipality names that
+  it shares with the Python package, and a test checks that they match. The code
+  and results are unchanged.
+
 ## [3.0.0] - 2026-12-22
 
 From flooded area to impact: buildings, damage, residents, critical sites and

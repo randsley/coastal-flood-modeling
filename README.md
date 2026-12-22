@@ -54,8 +54,8 @@ uv run coastal-flood run --config scenarios/espinho.toml
 
 **Julia:**
 ```bash
-julia --project=. -e 'using Pkg; Pkg.instantiate()'   # first time only
-julia --project=. bin/coastal_flood.jl run --config scenarios/espinho.toml
+julia --project=julia -e 'using Pkg; Pkg.instantiate()'   # first time only
+julia --project=julia julia/bin/coastal_flood.jl run --config scenarios/espinho.toml
 ```
 
 A single region writes `flood.tif` and `flood.html`. For a region longer than about 50 km, use a scenario with a `[tiles]` table. It then:
@@ -99,22 +99,24 @@ Of the 93.315 km², 90.0 km² is in Portugal; the survey covers a strip of the S
 ├── python/
 │   ├── coastal_flood/    # Python package
 │   └── tests/
-├── src/                  # Julia package (CoastalFlood)
-├── ext/                  # plot_results, loaded together with Makie
-├── test/                 # Julia tests
-├── bin/coastal_flood.jl  # Julia command line
+├── julia/                # Julia package (CoastalFlood)
+│   ├── src/
+│   ├── ext/              # plot_results, loaded together with Makie
+│   ├── test/
+│   ├── assets/           # copies of the Python package's page templates
+│   ├── bin/coastal_flood.jl  # Julia command line
+│   └── Project.toml
 ├── scenarios/            # Example scenario files
 ├── website/              # Documentation (MkDocs)
 ├── parity/               # Check that both languages give identical output
-├── pyproject.toml        # Python package metadata
-└── Project.toml          # Julia package metadata
+└── pyproject.toml        # Python package metadata
 ```
 
 Run the tests with:
 
 ```bash
 uv run pytest
-julia --project=. -e 'using Pkg; Pkg.test()'
+julia --project=julia -e 'using Pkg; Pkg.test()'
 ```
 
 Preview the documentation with `uv run --only-group docs mkdocs serve`.
@@ -131,7 +133,7 @@ If using this system for research, please cite:
   title        = {Coastal Flood Simulation System for Portuguese Coastal Zones},
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {3.0.0},
+  version      = {3.0.1},
   doi          = {10.5281/zenodo.18186744},
   url          = {https://doi.org/10.5281/zenodo.18186744}
 }
