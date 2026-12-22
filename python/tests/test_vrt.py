@@ -60,3 +60,31 @@ def test_tiles_in_different_systems_are_rejected(tmp_path):
     write_tile(tmp_path / "b.tif", -45000, 2.0, "EPSG:32629")
     with pytest.raises(ValueError, match="one coordinate system"):
         build_vrt(tmp_path, tmp_path)
+
+
+def test_adding_tiles_keeps_the_grid(tmp_path):
+    from coastal_flood.vrt import ALIGN_PIXELS, PIXEL_DEG
+
+    one, three = tmp_path / "one", tmp_path / "three"
+    one.mkdir()
+    three.mkdir()
+    write_tile(one / "a.tif", -46000, 1.0, "EPSG:3763")
+    # Tile c's corner is off the 50 m pixel grid, as some DGT tiles are.
+    for name, x in (("a", -46000), ("b", -45000), ("c", -48512.5)):
+        write_tile(three / f"{name}.tif", x, 1.0, "EPSG:3763")
+    grids = []
+    for folder in (one, three):
+        with rasterio.open(build_vrt(folder, folder)) as src:
+            grids.append(src.transform)
+        with rasterio.open(folder / "portugal_coast_mosaic.vrt") as src:
+            # The native mosaic stays on whole pixels of the tiles' grid.
+            assert src.transform.c % 50 == 0 and src.transform.f % 50 == 0
+    for t in grids:
+        assert t.a == pytest.approx(PIXEL_DEG) and t.e == pytest.approx(-PIXEL_DEG)
+    # Tile c lies to the west, so the corner moves, but by whole blocks: every
+    # n-th pixel for n dividing ALIGN_PIXELS is the same pixel in both mosaics.
+    shift = ((grids[1].c - grids[0].c) / PIXEL_DEG,
+             (grids[1].f - grids[0].f) / PIXEL_DEG)
+    assert shift[0] < 0
+    for s in shift:
+        assert abs(s / ALIGN_PIXELS - round(s / ALIGN_PIXELS)) < 1e-6

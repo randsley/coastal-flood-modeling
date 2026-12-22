@@ -85,12 +85,12 @@ Highest astronomical tide (3.8 m above Hydrographic Zero), a 50-year surge (0.6 
 
 | Region | Resolution | Newly inundated land | Baseline water | Gross |
 |---|---|---|---|---|
-| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.38 m × 0.51 m (native 50 cm) | **1.297 km²** | 2.811 km² | 4.108 km² |
-| Espinho, same box | 1.54 m × 2.04 m (`downsample=4`) | **1.297 km²** | 2.812 km² | 4.109 km² |
-| Caminha→Aveiro `(-8.90, 40.45, -8.42, 42.03)`, 44 tiles | 1.53 m × 2.04 m (`downsample=4`) | **93.315 km²** | 245.403 km² | 338.718 km² |
+| Espinho `(-8.70, 40.95, -8.60, 41.03)` | 0.38 m × 0.50 m (native 50 cm) | **1.296 km²** | 2.811 km² | 4.108 km² |
+| Espinho, same box | 1.51 m × 2.00 m (`downsample=4`) | **1.297 km²** | 2.812 km² | 4.109 km² |
+| Caminha→Aveiro `(-8.90, 40.45, -8.42, 42.03)`, 44 tiles | 1.51 m × 2.00 m (`downsample=4`) | **93.747 km²** | 244.968 km² | 338.715 km² |
 
 
-Of the 93.315 km², 90.0 km² is in Portugal; the survey covers a strip of the Spanish bank of the Minho. The figures are upper bounds for this water level, since the water is assumed to stay at its peak. [Results](website/results.md) has the depths, the definitions and how firm the figures are.
+Of the 93.747 km², 90.4 km² is in Portugal; the survey covers a strip of the Spanish bank of the Minho. The figures are upper bounds for this water level, since the water is assumed to stay at its peak. [Results](website/results.md) has the depths, the definitions and how firm the figures are.
 
 ## Repository Layout
 

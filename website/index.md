@@ -11,8 +11,8 @@ Highest astronomical tide, a 50-year storm surge and 1.13 m of sea-level rise, o
 
 | Region | Newly flooded land |
 |---|---|
-| Espinho | 1.297 km² |
-| Caminha to Aveiro | 93.315 km², of which 90.0 km² in Portugal |
+| Espinho | 1.296 km² |
+| Caminha to Aveiro | 93.747 km², of which 90.4 km² in Portugal |
 
 These are upper bounds for this water level, because the water is assumed to stay at its peak. [Results](results.md) explains the figures and how firm they are.
 

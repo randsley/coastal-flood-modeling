@@ -14,6 +14,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker container for reproducible environment
 
 ### Fixed
+- **The mosaic's grid moved whenever tiles were added.** `build-vrt` let GDAL
+  choose the pixel size and corner of `portugal_coast_wgs84.vrt` from the
+  extent of the tiles, so with `downsample > 1` runs on different sets of tiles
+  read different source pixels. The pixel size is now fixed at 4.5e-6 degrees
+  and the corners fall on whole blocks of 64 pixels, so the same place is read
+  from the same pixels whichever tiles are present. The native mosaic is also
+  kept on the tiles' 50 cm grid: some DGT tiles have corners off it, and a
+  mosaic that started at one of them was resampled half a pixel off. Rebuild
+  the mosaic with `coastal-flood build-vrt`; figures change slightly. On the
+  December 2026 tiles, Caminha→Aveiro is now 93.747 km² newly inundated
+  (93.315 km² before), 90.4 km² of it in Portugal: four basins at Gafanha, near
+  Ílhavo, 0.58 km² together, that the old grid counted as today's water are
+  newly inundated at 50 cm as on the new grid. Espinho is 1.296 km² at 50 cm.
+- **The residents cut off from cars are now marked as the least certain
+  figure**, on the impact map and in the documentation. Many roads lie close to
+  the 0.3 m limit for cars: in Caminha→Aveiro the grid change alone moved the
+  figure by 13% (16,786 to 14,795), and the emergency figure by less than 0.1%.
 - **Residents were rounded twice** on the impact map and in the scenario report:
   once to a tenth in the page data, then again on the page, so 23.48 residents
   showed as 24 instead of 23, and in the report 24.96 would have shown as 30
