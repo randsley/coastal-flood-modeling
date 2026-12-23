@@ -9,6 +9,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .dem import output_window, read_dem_window
 from .flood import EDGES, EDGES_AND_CORNERS
+from .levels import shift_dem, shift_for_rows
 
 LAYERS = ("nodata", "scenario", "baseline")
 
@@ -78,7 +79,8 @@ def _reached(n, links, sources):
 
 
 def tile_borders(vrt_path, tiles, flood_threshold, baseline_threshold,
-                 downsample=1):
+                 downsample=1, level_points=None, baseline_points=None,
+                 level_zh=None, baseline_level_zh=None):
     """
     Work out where the borders of each tile may let water in.
 
@@ -97,6 +99,10 @@ def tile_borders(vrt_path, tiles, flood_threshold, baseline_threshold,
     flood_threshold, baseline_threshold : float
         Water levels in the DEM datum (Cascais 1938, "NMM").
     downsample : int, optional
+    level_points, baseline_points : list of dict, optional
+        A level that varies along the coast, as in `run_simulation_on_vrt`,
+        with `level_zh` and `baseline_level_zh` the levels (ZH) of their
+        reference points, those of the thresholds.
 
     Returns
     -------
@@ -139,6 +145,10 @@ def tile_borders(vrt_path, tiles, flood_threshold, baseline_threshold,
         bounds = (transform.c + g[0] * transform.a, transform.f + g[3] * transform.e,
                   transform.c + g[2] * transform.a, transform.f + g[1] * transform.e)
         dem, nodata_mask, _, _, _ = read_dem_window(vrt_path, bounds, downsample)
+        scenario_dem = shift_dem(dem, nodata_mask, shift_for_rows(
+            vrt_path, bounds, downsample, level_points, level_zh))
+        baseline_dem = shift_dem(dem, nodata_mask, shift_for_rows(
+            vrt_path, bounds, downsample, baseline_points, baseline_level_zh))
         if dem.shape != (g[3] - g[1], g[2] - g[0]):
             raise RuntimeError(f"tile {tiles[k].index}: read {dem.shape}, "
                                f"expected {(g[3] - g[1], g[2] - g[0])}")
@@ -150,8 +160,8 @@ def tile_borders(vrt_path, tiles, flood_threshold, baseline_threshold,
         nodata_labels = nodata_offset = None
         for name, passable, structure in (
                 ("nodata", nodata_mask, EDGES),
-                ("scenario", dem < flood_threshold, EDGES_AND_CORNERS),
-                ("baseline", dem < baseline_threshold, EDGES_AND_CORNERS)):
+                ("scenario", scenario_dem < flood_threshold, EDGES_AND_CORNERS),
+                ("baseline", baseline_dem < baseline_threshold, EDGES_AND_CORNERS)):
             labels, n = ndimage.label(passable, structure=structure)
             offset = count[name]
             count[name] += n

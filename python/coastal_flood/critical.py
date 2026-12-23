@@ -10,6 +10,7 @@ from rasterio.transform import Affine
 from .borders import tile_borders
 from .dem import NODATA_FILL, core_offsets, output_window, read_dem_window
 from .flood import CRITICAL_LEVEL_MAX_M, critical_level
+from .levels import shift_dem, shift_for_rows
 from .tiling import Tile
 
 #: Largest window `critical_level_on_vrt` takes in one pass. A software limit,
@@ -63,9 +64,14 @@ def save_critical_geotiff(level, nodata_mask, transform, crs, output_file,
         dst.set_band_description(1, "critical level")
 
 
-def critical_level_on_vrt(vrt_path, bounds, downsample=1):
+def critical_level_on_vrt(vrt_path, bounds, downsample=1, level_points=None,
+                          level_zh=None):
     """
     The critical level of one region, in memory.
+
+    With `level_points` (see `levels`) the level varies along the coast, and
+    the raster holds the level at the reference point, `level_zh` metres above
+    ZH in the scenario, at which each pixel floods.
 
     Returns
     -------
@@ -75,6 +81,8 @@ def critical_level_on_vrt(vrt_path, bounds, downsample=1):
     """
     check_window(vrt_path, bounds, downsample)
     dem, nodata_mask, transform, _, crs = read_dem_window(vrt_path, bounds, downsample)
+    dem = shift_dem(dem, nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, level_points, level_zh))
     return critical_level(dem, nodata_mask), nodata_mask, transform, crs
 
 
@@ -123,7 +131,8 @@ def _local(window, part):
 
 
 def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
-                           maximum=CRITICAL_LEVEL_MAX_M, verbose=True):
+                           maximum=CRITICAL_LEVEL_MAX_M, verbose=True,
+                           level_points=None, level_zh=None):
     """
     Write the critical level of a tiled region, one GeoTIFF per tile core.
 
@@ -147,6 +156,8 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
     maximum : float, optional
         Cut-off; see `save_critical_geotiff`.
     verbose : bool, optional
+    level_points, level_zh : optional
+        A level that varies along the coast; see `critical_level_on_vrt`.
 
     Returns
     -------
@@ -154,6 +165,7 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
         files (the GeoTIFFs written, by tile), rounds and tile_runs.
     """
     check_maximum(maximum)
+    os.makedirs(output_dir, exist_ok=True)
     start = datetime.now()
     cores, region, transform = _windows(vrt_path, tiles, downsample)
     def grow(c):
@@ -201,6 +213,8 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
 
             dem, nodata_mask, _, _, crs = read_dem_window(vrt_path, bounds_of(g),
                                                           downsample)
+            dem = shift_dem(dem, nodata_mask, shift_for_rows(
+                vrt_path, bounds_of(g), downsample, level_points, level_zh))
             if dem.shape != seeds.shape:
                 raise RuntimeError(f"tile {tiles[k].index}: read {dem.shape}, "
                                    f"expected {seeds.shape}")

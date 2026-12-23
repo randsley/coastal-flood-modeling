@@ -7,12 +7,22 @@ const SOURCE_TAGS = Dict("tide" => "TIDE_SOURCE", "surge" => "SURGE_SOURCE",
 
 # Tags for the sources of the levels, if the scenario gives any. A published total
 # water level also gets WATER_LEVEL_ZH, since the tags then have no tide, surge and
-# rise to add up. NMM, in the threshold tags, is the DEM's Cascais 1938 datum.
+# rise to add up. A level that varies along the coast gets LEVEL_POINTS (or
+# BASELINE_LEVEL_POINTS) and LEVEL_INTERPOLATION; its WATER_LEVEL_ZH and thresholds
+# are those of the reference point. NMM, in the threshold tags, is the DEM's
+# Cascais 1938 datum.
 function source_tags(metadata::Dict)
     sources = get(metadata, "sources", Dict{String,String}())
     tags = Pair{String,String}[SOURCE_TAGS[part] => text for (part, text) in sources]
-    haskey(sources, "level") &&
+    points = get(metadata, "level_points", LevelPoint[])
+    baseline_points = get(metadata, "baseline_points", LevelPoint[])
+    (haskey(sources, "level") || !isempty(points)) &&
         push!(tags, "WATER_LEVEL_ZH" => @sprintf("%.3f", metadata["total_water_level"]))
+    isempty(points) || push!(tags, "LEVEL_POINTS" => points_tag(points))
+    isempty(baseline_points) ||
+        push!(tags, "BASELINE_LEVEL_POINTS" => points_tag(baseline_points))
+    isempty(points) && isempty(baseline_points) ||
+        push!(tags, "LEVEL_INTERPOLATION" => INTERPOLATION)
     return tags
 end
 
@@ -173,6 +183,14 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
 
     flood_overlay_url = flood_overlay_png(mask, depth)
 
+    points = get(metadata, "level_points", LevelPoint[])
+    # The text sits inside a single-quoted JavaScript string.
+    slope_note = isempty(points) ? "" : replace(
+        " at $(only(p.name for p in points if p.reference)); the level varies along " *
+        "the coast (" * join(["$(p.name) $(@sprintf("%.2f", p.level_zh)) m"
+                              for p in reverse(points)], ", ") *
+        ") and is interpolated by latitude between these points",
+        "\\" => "\\\\", "'" => "\\'")
     if depth === nothing
         legend_new = "'<i style=\"background: $(css(NEW_LAND_RGBA))\"></i> Newly inundated land<br>' +"
         depth_panel = ""
@@ -295,7 +313,7 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
                     '<b>Gross below water level:</b> $(area_gross) km²<br>' +
                     '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                     '<hr>' +
-                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m (ZH) → $(round(metadata["flood_threshold"], digits=2)) m (NMM, the Cascais 1938 datum)<br>' +
+                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m (ZH) → $(round(metadata["flood_threshold"], digits=2)) m (NMM, the Cascais 1938 datum)$(slope_note)<br>' +
                     '<b>Baseline TWL:</b> $(round(metadata["baseline_water_level"], digits=2)) m (ZH) → $(round(metadata["baseline_threshold"], digits=2)) m (NMM)<br>' +
                     '<b>New / baseline pixels:</b> $(metadata["pixels_new"]) / $(metadata["pixels_baseline"])<br>' +
                     '<small>Pixel size: $(pixel_w)m × $(pixel_h)m' +

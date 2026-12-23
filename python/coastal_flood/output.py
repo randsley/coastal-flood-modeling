@@ -8,6 +8,7 @@ import rasterio
 from PIL import Image
 
 from .depth import DEPTH_BAND_LABELS, depth_band_index
+from .levels import INTERPOLATION, points_tag
 from .simulation import CLASS_BASELINE, CLASS_NEW
 
 # Newly inundated land by hazard band, shallow to deep, and baseline water, as
@@ -75,12 +76,21 @@ def source_tags(metadata):
     """
     Tags for the sources of the levels, if the scenario gives any. A published
     total water level also gets WATER_LEVEL_ZH, since the tags then have no tide,
-    surge and rise to add up. Heights are in metres; NMM, in the threshold tags,
+    surge and rise to add up. A level that varies along the coast gets
+    LEVEL_POINTS (or BASELINE_LEVEL_POINTS) and LEVEL_INTERPOLATION; its
+    WATER_LEVEL_ZH and thresholds are those of the reference point. Heights are in metres; NMM, in the threshold tags,
     is the DEM's Cascais 1938 datum.
     """
     sources = metadata.get("sources") or {}
     tags = {SOURCE_TAGS[part]: text for part, text in sources.items()}
     if "level" in sources:
+        tags["WATER_LEVEL_ZH"] = f"{metadata['total_water_level']:.3f}"
+    for key, name in (("level_points", "LEVEL_POINTS"),
+                      ("baseline_points", "BASELINE_LEVEL_POINTS")):
+        if metadata.get(key):
+            tags[name] = points_tag(metadata[key])
+            tags["LEVEL_INTERPOLATION"] = INTERPOLATION
+    if metadata.get("level_points"):
         tags["WATER_LEVEL_ZH"] = f"{metadata['total_water_level']:.3f}"
     return tags
 
@@ -189,6 +199,14 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
     def css(rgba):
         return f"rgba({rgba[0]}, {rgba[1]}, {rgba[2]}, {rgba[3] / 255:.2f})"
 
+    points = metadata.get("level_points") or []
+    reference = next((p["name"] for p in points if p["reference"]), None)
+    # The text sits inside a single-quoted JavaScript string.
+    slope_note = "" if not points else (
+        f" at {reference}; the level varies along the coast ("
+        + ", ".join(f"{p['name']} {p['level_zh']:.2f} m" for p in reversed(points))
+        + ") and is interpolated by latitude between these points"
+    ).replace("\\", "\\\\").replace("'", "\\'")
     if depth is None:
         legend_new = (f"'<i style=\"background: {css(NEW_LAND_RGBA)}\"></i> "
                       "Newly inundated land<br>' +")
@@ -308,7 +326,7 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
                 '<b>Gross below water level:</b> {metadata["flooded_area_gross_km2"]:.3f} km²<br>' +
                 '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                 '<hr>' +
-                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m (ZH) → {metadata["flood_threshold"]:.2f} m (NMM, the Cascais 1938 datum)<br>' +
+                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m (ZH) → {metadata["flood_threshold"]:.2f} m (NMM, the Cascais 1938 datum){slope_note}<br>' +
                 '<b>Baseline TWL:</b> {metadata["baseline_water_level"]:.2f} m (ZH) → {metadata["baseline_threshold"]:.2f} m (NMM)<br>' +
                 '<b>New / baseline pixels:</b> {metadata["pixels_new"]:,} / {metadata["pixels_baseline"]:,}<br>' +
                 '<small>Pixel size: {metadata["pixel_size_m"][0]:.2f}m × {metadata["pixel_size_m"][1]:.2f}m' +

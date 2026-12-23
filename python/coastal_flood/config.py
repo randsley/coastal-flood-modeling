@@ -8,6 +8,7 @@ from pathlib import Path
 from .access import DETOUR_M, VEHICLE_DEPTH_M
 from .dem import NODATA_FILL
 from .flood import CRITICAL_LEVEL_MAX_M
+from .levels import check_points, check_scenario_above_baseline, reference_level
 
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
@@ -15,8 +16,9 @@ KEYS = {
     "": {"dem", "bounds", "output", "html_maps", "depth", "downsample",
          "critical_level", "critical_level_max"},
     "scenario": {"tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
-                 "tide_source", "surge_source", "slr_reference"},
-    "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"},
+                 "tide_source", "surge_source", "slr_reference", "level_point"},
+    "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land",
+                 "level_point"},
     "tiles": {"size", "overlap"},
     "exposure": {"buildings", "layer", "census", "census_layer",
                  "landuse", "landuse_layer"},
@@ -40,6 +42,12 @@ class Config:
     that total and `surge` and `slr` are 0, so the level is the same number.
     `sources` maps "tide", "surge", "slr" or "level" to the text that says
     where the value comes from.
+
+    A level that varies along the coast is given as level points
+    (`[[scenario.level_point]]`, and the same for the baseline). Then `tide_zh`
+    (or `baseline_tide_zh`) is the level of the reference point, surge and rise
+    are 0, and `level_points` holds the points from south to north, each with
+    its own source.
     """
 
     dem: Path
@@ -74,6 +82,8 @@ class Config:
     sources: dict = field(default_factory=dict)
     critical_level: bool = False
     critical_level_max: float = CRITICAL_LEVEL_MAX_M
+    level_points: tuple | None = None
+    baseline_points: tuple | None = None
 
 
 def load_config(path):
@@ -123,7 +133,29 @@ def load_config(path):
     for key, value in scenario.items():
         if key in SOURCE_KEYS and not isinstance(value, str):
             raise ValueError(f"{path}: scenario.{key} must be text")
-    if level is not None:
+
+    baseline_points = None
+    if "level_point" in baseline:
+        clash = sorted({"tide_zh", "surge", "slr", "water_mask"} & set(baseline))
+        if clash:
+            raise ValueError(f"{path}: give either baseline.level_point or "
+                             + ", ".join(clash) + ", not both")
+        baseline_points = tuple(check_points(baseline["level_point"],
+                                             f"{path}: [baseline]"))
+        tide = reference_level(baseline_points)
+    points = None
+    if "level_point" in scenario:
+        clash = sorted(set(scenario) - {"level_point", "datum_offset"})
+        if clash:
+            raise ValueError(f"{path}: with scenario.level_point, the level and "
+                             "its source are given by the points; remove "
+                             + ", ".join(clash))
+        points = tuple(check_points(scenario["level_point"], f"{path}: [scenario]"))
+        if tide is None:
+            raise ValueError(f"{path}: with scenario.level_point, baseline.tide_zh "
+                             "or baseline.level_point is required")
+        tide_zh, surge, slr = reference_level(points), 0.0, 0.0
+    elif level is not None:
         if parts:
             raise ValueError(f"{path}: give either scenario.level_zh or "
                              "tide_zh, surge and slr, not both")
@@ -146,6 +178,12 @@ def load_config(path):
         slr = float(required("scenario", "slr"))
     sources = {part: scenario[key] for key, part in SOURCE_KEYS.items()
                if key in scenario}
+    baseline_surge = 0.0 if baseline_points else float(baseline.get("surge", 0.0))
+    baseline_slr = 0.0 if baseline_points else float(baseline.get("slr", 0.0))
+    if points or baseline_points:
+        check_scenario_above_baseline(
+            list(points or []), tide_zh + surge + slr, list(baseline_points or []),
+            (tide_zh if tide is None else tide) + baseline_surge + baseline_slr)
     maximum = float(top.get("critical_level_max", CRITICAL_LEVEL_MAX_M))
     if not (math.isfinite(maximum) and maximum < NODATA_FILL):
         raise ValueError(f"{path}: critical_level_max must be finite and below "
@@ -163,8 +201,8 @@ def load_config(path):
         depth=bool(top.get("depth", True)),
         downsample=int(top.get("downsample", 1)),
         baseline_tide_zh=None if tide is None else float(tide),
-        baseline_surge=float(baseline.get("surge", 0.0)),
-        baseline_slr=float(baseline.get("slr", 0.0)),
+        baseline_surge=baseline_surge,
+        baseline_slr=baseline_slr,
         water_mask=None if mask is None else path.parent / mask,
         water_mask_is_land=bool(baseline.get("water_mask_is_land", False)),
         tile_size=float(required("tiles", "size")) if tiles else None,
@@ -186,4 +224,6 @@ def load_config(path):
         sources=sources,
         critical_level=bool(top.get("critical_level", False)),
         critical_level_max=maximum,
+        level_points=points,
+        baseline_points=baseline_points,
     )

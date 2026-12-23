@@ -31,7 +31,7 @@ export assess_access, save_access_gpkg, save_section_access_table, save_site_tab
 export save_impact_map, save_report
 export read_buildings, save_buildings_gpkg, save_class_table
 export CLASS_BASELINE, CLASS_DRY, CLASS_NEW, DEPTH_BAND_EDGES_M, DEPTH_BAND_LABELS
-export Config, Tile, TileBorders
+export Config, LevelPoint, Tile, TileBorders
 export compute_thresholds, connected_flood, critical_level, critical_level_on_vrt
 export CRITICAL_LEVEL_MAX_M, process_critical_tiles, save_critical_geotiff
 export create_index_map, create_tiles, crop_to_core, depth_band, depth_statistics
@@ -42,6 +42,7 @@ export save_depth_geotiff, save_flood_geotiff, save_html_map, static_depth
 export summarize_mask, tile_borders
 
 include("dem.jl")
+include("levels.jl")
 include("flood.jl")
 include("borders.jl")
 include("simulation.jl")

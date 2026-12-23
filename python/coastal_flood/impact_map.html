@@ -185,9 +185,17 @@ if (access && t.residents_affected !== null)
 if (access) rows.push(['Road closed to emergency vehicles', access.road_km_closed_emergency.toFixed(1) + ' km']);
 const results = facts('', rows);
 const SOURCE_NAMES = {tide: 'tide', surge: 'surge', slr: 'sea-level rise', level: 'water level'};
+const points = sc.points || [];
 const sources = Object.keys(SOURCE_NAMES).filter(k => sc.sources && k in sc.sources)
-  .map(k => `${SOURCE_NAMES[k]}: ${sc.sources[k]}`);
-results.append(el('p', {}, (sc.level_zh != null
+  .map(k => `${SOURCE_NAMES[k]}: ${sc.sources[k]}`)
+  .concat(points.slice().reverse().map(p => `${p.name}: ${p.source}`));
+results.append(el('p', {}, (points.length
+    ? 'Water level above chart datum (ZH), varying along the coast: '
+      + points.slice().reverse().map(p => `${p.name} ${p.level_zh} m`).join(', ')
+      + '. Between these points it is interpolated by latitude, and beyond them held at the nearest one. '
+      + 'In lagoons and estuaries such as the Ria de Aveiro the real tide and surge are damped, '
+      + 'so the figures there are upper bounds. '
+    : sc.level_zh != null
     ? `Total water level ${sc.level_zh} m above chart datum (ZH). `
     : `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. `) +
   (sources.length ? `Sources: ${sources.join('; ')}. ` : '') +

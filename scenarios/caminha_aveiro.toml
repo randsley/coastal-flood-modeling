@@ -7,13 +7,38 @@ bounds = [-8.90, 40.45, -8.42, 42.03]
 downsample = 4       # ~2 m; at 50 cm the region is 3.5e10 pixels
 
 [scenario]
-tide_zh = 3.8
-surge = 0.6
-slr = 1.13
 datum_offset = 2.0
-tide_source = "Origin not recorded. Not the highest astronomical tide at Leixões, which is 3.95 m ZH (Luís et al. 2022, Table 1)"
-surge_source = "Origin not recorded. Close to the 50-year surge at Cascais, 0.62 m; at Viana do Castelo it is 0.75 m (Antunes, Rocha & Catita 2019, Table 1)"
-slr_reference = "Antunes (2019), J. Mar. Sci. Eng. 7, 61: 2100, extrapolated from the Cascais tide gauge, 1.14 m above the Cascais 1938 datum"
+# The 100-year extreme total water level for 2071-2100 under RCP8.5 (no waves)
+# at the two sites of Antunes & Lemos (2025), Table 4, above the Cascais 1938
+# datum + 2.00 m for chart datum (ZH), which the paper puts 2.00 m below the
+# datum at both harbours. Between them the level is interpolated by latitude;
+# north of Viana do Castelo (Caminha) and south of Aveiro it is held. These are
+# open-coast levels: inside the Ria de Aveiro the tide and surge are damped
+# (Lopes et al. 2022), so the figures there are upper bounds.
+#
+# Until Phase 1b the region used one level, tide 3.8 + surge 0.6 + rise 1.13 =
+# 5.53 m ZH, with no recorded source for the tide and surge.
+
+[[scenario.level_point]]
+name = "Viana do Castelo"
+lat = 41.683333   # PSMSL station 1482 (VIANA), the harbour tide gauge
+level_zh = 5.55   # 3.55 m above the datum
+source = "Antunes & Lemos (2025), Estuar. Coast. Shelf Sci. 313, 109060, Table 4: 100-year extreme total water level, no waves, 2071-2100, RCP8.5, at Viana do Castelo, 3.55 m above the Cascais 1938 datum; position of the tide gauge from PSMSL station 1482"
+reference = true
+
+[[scenario.level_point]]
+name = "Aveiro"
+lat = 40.65       # PSMSL station 1402 (AVEIRO), the harbour tide gauge
+level_zh = 5.22   # 3.22 m above the datum
+source = "Antunes & Lemos (2025), Estuar. Coast. Shelf Sci. 313, 109060, Table 4: 100-year extreme total water level, no waves, 2071-2100, RCP8.5, at Aveiro, 3.22 m above the Cascais 1938 datum; position of the tide gauge from PSMSL station 1402"
+
+[baseline]
+# Today's water: the highest astronomical tide at Leixões, 3.95 m ZH (Luís et
+# al. 2022, Table 1), plus the 2024 mean sea level at Cascais, 0.233 m above
+# the datum, as in the Espinho examples: 2.18 m above the datum, the same along
+# the coast.
+tide_zh = 3.95
+slr = 0.233
 
 [tiles]
 size = 0.15       # degrees, about 16.5 km

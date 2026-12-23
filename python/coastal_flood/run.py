@@ -77,7 +77,11 @@ def run_config(path, output=None):
         water_polygon_is_land=config.water_mask_is_land,
         downsample=config.downsample,
         sources=config.sources,
+        level_points=config.level_points,
+        baseline_points=config.baseline_points,
     )
+    # The scenario's level, that of its reference point if it has points.
+    level_zh = config.tide_zh + config.surge + config.slr
 
     if config.tile_size is None:
         result = run_simulation_on_vrt(
@@ -94,7 +98,8 @@ def run_config(path, output=None):
             save_html_map(mask, metadata, output / "flood.html", depth=depth)
         if config.critical_level:
             level, nodata_mask, transform, crs = critical_level_on_vrt(
-                config.dem, config.bounds, config.downsample)
+                config.dem, config.bounds, config.downsample,
+                config.level_points, level_zh)
             save_critical_geotiff(level, nodata_mask, transform, crs,
                                   output / "critical_level.tif",
                                   config.critical_level_max)
@@ -114,7 +119,8 @@ def run_config(path, output=None):
                        output / "merged.vrt")
     if config.critical_level:
         critical = process_critical_tiles(
-            config.dem, tiles, output, config.downsample, config.critical_level_max)
+            config.dem, tiles, output, config.downsample, config.critical_level_max,
+            level_points=config.level_points, level_zh=level_zh)
         merge_tiles_to_vrt(critical["files"], output / "merged_critical.vrt")
     if config.depth:
         merge_tiles_to_vrt(
@@ -167,12 +173,15 @@ def _exposure(config, depth_path, mask_path, output, result):
         save_impact_map(records, depth_path, summary,
                         {"tide_zh": config.tide_zh, "surge": config.surge,
                          "slr": config.slr, "level_zh": config.level_zh,
-                         "sources": config.sources},
+                         "sources": config.sources,
+                         "level_points": list(config.level_points or [])},
                         output / "impact_map.html", sections=totals, access=access,
                         mask_path=mask_path)
         levels = compute_thresholds(
             config.tide_zh, config.surge, config.slr, config.datum_offset,
             config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
-        levels.update(level_zh=config.level_zh, sources=config.sources)
+        levels.update(level_zh=config.level_zh, sources=config.sources,
+                      level_points=list(config.level_points or []),
+                      baseline_points=list(config.baseline_points or []))
         save_report(result, levels, records, depth_path, output / "report.html",
                     mask_path=mask_path, sections=sections, access=access)

@@ -276,6 +276,7 @@ def critical_checks(output_dir):
     from coastal_flood.critical import critical_level_on_vrt
     from coastal_flood.dem import read_dem_window
     from coastal_flood.flood import CRITICAL_LEVEL_MAX_M
+    from coastal_flood.levels import shift_dem, shift_for_rows
 
     lines = []
     cases = Path(__file__).parent / "cases"
@@ -296,8 +297,14 @@ def critical_checks(output_dir):
                                         c.baseline_slr)
             found = []
             valid = ~np.isnan(level)
-            for threshold, classes in (("flood_threshold", (1, 2)),
-                                       ("baseline_threshold", (2,))):
+            # The raster follows the scenario's surface; with level points the
+            # baseline's surface differs, so only the scenario can be checked.
+            sloping = bool(c.level_points or c.baseline_points)
+            level_zh = c.tide_zh + c.surge + c.slr
+            checks = [("flood_threshold", (1, 2))]
+            if not sloping:
+                checks.append(("baseline_threshold", (2,)))
+            for threshold, classes in checks:
                 wet = level < float(levels[threshold])
                 n = np.count_nonzero((wet != np.isin(mask, classes)) & valid)
                 if n:
@@ -306,6 +313,9 @@ def critical_checks(output_dir):
                 dem, nodata, *_ = read_dem_window(
                     cases / config["dem"], config["bounds"],
                     config.get("downsample", 1))
+                dem = shift_dem(dem, nodata, shift_for_rows(
+                    cases / config["dem"], config["bounds"],
+                    config.get("downsample", 1), c.level_points, level_zh))
                 heights = np.unique(dem[~nodata & (dem < maximum)])
                 levels = np.unique(np.concatenate([
                     heights[np.linspace(0, heights.size - 1, MIN_LEVELS).astype(int)],
@@ -322,7 +332,7 @@ def critical_checks(output_dir):
             else:
                 single, nodata, single_transform, _ = critical_level_on_vrt(
                     cases / config["dem"], config["bounds"],
-                    config.get("downsample", 1))
+                    config.get("downsample", 1), c.level_points, level_zh)
                 single = np.minimum(single, np.float32(maximum))
                 single[nodata] = np.nan
                 if not (single_transform == transform

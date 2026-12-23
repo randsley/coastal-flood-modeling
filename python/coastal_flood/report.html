@@ -60,11 +60,14 @@ const MOST_ROWS = 10;
 const TEXT = {
   pt: {
     locale: 'pt-PT', title: 'Cheia costeira: resumo do cenário',
-    lead: s => (s.total
+    lead: s => (s.points
+      ? `Nível total da água variável ao longo da costa, acima do zero hidrográfico: ${s.points}. `
+        + `Em ${s.reference}, a água atinge ${s.level} m acima do datum Cascais 1938.`
+      : (s.total
       ? `Nível total da água de ${s.total} m acima do zero hidrográfico.`
       : `Maré de ${s.tide} m (acima do zero hidrográfico), sobrelevação meteorológica de `
         + `${s.surge} m e subida do nível do mar de ${s.slr} m.`)
-      + ` A água atinge ${s.level} m acima do datum Cascais 1938.`,
+      + ` A água atinge ${s.level} m acima do datum Cascais 1938.`),
     levelNames: {tide: 'maré', surge: 'sobrelevação', slr: 'subida do nível do mar',
                  level: 'nível total'},
     million: v => `${v} M€`,
@@ -90,6 +93,10 @@ const TEXT = {
     notes: d => [
       'A água é tratada como se permanecesse no nível máximo o tempo suficiente para encher todo o '
         + 'terreno ligado ao mar. Área, profundidade e danos são, por isso, limites superiores para este nível.',
+      d.points && 'Entre os pontos com nível publicado, o nível é interpolado linearmente pela latitude; '
+        + 'a norte e a sul deles, mantém-se o do ponto mais próximo.',
+      d.points && 'Os níveis são os da costa aberta. Em lagoas e estuários, como a Ria de Aveiro, a maré e '
+        + 'a sobrelevação chegam amortecidas, pelo que aí os números são limites superiores.',
       'Não inclui ondas, galgamentos, caudal dos rios, chuva nem erosão.',
       'Terrenos baixos que hoje comportas ou bombas mantêm secos podem estar contados como água já '
         + 'existente e, assim, faltar na área nova.',
@@ -114,11 +121,14 @@ const TEXT = {
   },
   en: {
     locale: 'en-GB', title: 'Coastal flooding: scenario summary',
-    lead: s => (s.total
+    lead: s => (s.points
+      ? `Total water level varying along the coast, above chart datum: ${s.points}. `
+        + `At ${s.reference} the water reaches ${s.level} m above the Cascais 1938 datum.`
+      : (s.total
       ? `Total water level of ${s.total} m above chart datum.`
       : `Tide of ${s.tide} m (above chart datum), storm surge of ${s.surge} m and sea-level rise `
         + `of ${s.slr} m.`)
-      + ` The water reaches ${s.level} m above the Cascais 1938 datum.`,
+      + ` The water reaches ${s.level} m above the Cascais 1938 datum.`),
     levelNames: {tide: 'tide', surge: 'surge', slr: 'sea-level rise', level: 'total level'},
     million: v => `€${v}M`,
     area: "of land that today's highest tide leaves dry",
@@ -143,6 +153,10 @@ const TEXT = {
     notes: d => [
       'The water is treated as if it stayed at its peak long enough to fill all the land connected to '
         + 'the sea. Area, depth and damage are therefore upper bounds for this water level.',
+      d.points && 'Between the points with a published level the level is interpolated linearly by '
+        + 'latitude; north and south of them it is held at that of the nearest point.',
+      d.points && 'The levels are those of the open coast. In lagoons and estuaries such as the Ria de '
+        + 'Aveiro the tide and surge arrive damped, so the figures there are upper bounds.',
       'Waves, overtopping, river flow, rain and erosion are not included.',
       'Low land that sluices or pumps keep dry today may be counted as existing water, and so be '
         + 'missing from the new area.',
@@ -220,10 +234,12 @@ function page(language) {
   const {scenario: s, totals, access} = data;
   const money = v => number(v / 1e6, totals.damage_eur < 1e6 ? 2 : 1);
   const hasPeople = totals.residents_affected !== null;
+  const points = s.points || [];
   const facts = {
-    people: hasPeople, access: Boolean(access),
+    people: hasPeople, access: Boolean(access), points: points.length > 0,
     levels: Object.keys(t.levelNames).filter(k => s.sources && k in s.sources)
-      .map(k => `${t.levelNames[k]}: ${s.sources[k]}`),
+      .map(k => `${t.levelNames[k]}: ${s.sources[k]}`)
+      .concat(points.slice().reverse().map(p => `${p.name}: ${p.source}`)),
     limit: access && number(access.depth_limit_emergency_m, 1),
     completeness: totals.buildings_census
       ? `${number(100 * totals.buildings_osm / totals.buildings_census)}%` : null};
@@ -280,7 +296,10 @@ function page(language) {
     el('h1', {}, t.title),
     el('p', {className: 'lead'}, t.lead({
       tide: number(s.tide_zh, 2), surge: number(s.surge, 2), slr: number(s.slr, 2),
-      total: s.level_zh != null && number(s.level_zh, 2), level: number(s.level_m, 2)})),
+      total: s.level_zh != null && number(s.level_zh, 2), level: number(s.level_m, 2),
+      points: points.length && points.slice().reverse()
+        .map(p => `${p.name} ${number(p.level_zh, 2)} m`).join(', '),
+      reference: points.length && points.find(p => p.reference).name})),
     figures, el('div', {className: 'cols'}, main, side), el('h2', {}, t.limits),
     el('ul', {}, ...t.notes(facts).filter(Boolean).map(n => el('li', {}, n))),
     el('footer', {}, el('p', {}, el('strong', {}, t.status)), el('div', {}, t.sources(facts))));
