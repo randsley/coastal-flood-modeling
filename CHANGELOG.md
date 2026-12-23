@@ -14,6 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker container for reproducible environment
 
 ### Added
+- **A water level that varies along the coast.** `[[scenario.level_point]]`
+  entries (`name`, `lat`, `level_zh`, `source`, and `reference = true` on one)
+  give the level at sites; between them it is interpolated linearly by
+  latitude, and beyond them held at the nearest. The ground is shifted by the
+  local level's rise above the reference, `z' = z - (L(p) - L0)`, and flooded
+  at the reference level, so flooding stays connected to the sea and depth is
+  the local level minus the ground. Equal levels at every point give exactly
+  the run with one level, and tiled runs equal a single pass. `[baseline]`
+  takes level points the same way. The GeoTIFFs carry `LEVEL_POINTS`,
+  `BASELINE_LEVEL_POINTS` and `LEVEL_INTERPOLATION`; the maps and the report
+  list the points, say that levels between them are interpolated, and that
+  figures inside lagoons and estuaries such as the Ria de Aveiro are upper
+  bounds. The critical level follows the scenario's slope.
 - **Critical-level raster.** With `critical_level = true`, a run also writes
   `critical_level.tif` (or `tile_NNN_critical.tif` and `merged_critical.vrt`):
   the lowest water level at which each pixel floods, in metres above the
@@ -45,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raised to today's mean sea level.
 
 ### Changed
+- **The Caminha→Aveiro scenario uses published levels.** `scenarios/caminha_aveiro.toml`
+  now gives the 100-year extreme total water level for 2071–2100 under RCP8.5
+  of Antunes & Lemos (2025): 3.55 m above the datum at the Viana do Castelo
+  tide gauge and 3.22 m at Aveiro (5.55 and 5.22 m ZH), interpolated between
+  them, instead of one level of 3.53 m with no recorded source for its tide and
+  surge. Today's water is the highest tide at Leixões plus the 2024 mean sea
+  level, 2.18 m above the datum, instead of 1.80 m. The gauges' positions come
+  from the PSMSL station list.
 - **The datum is called by its name.** The report, README and website said
   "above mean sea level" for heights above the Cascais 1938 datum, which lies
   0.233 m below the mean sea level of 2024. They now say "above the Cascais
@@ -57,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   levels changed together.
 
 ### Fixed
+- **`process_critical_tiles` failed on a new output folder.** It now creates
+  the folder, as `process_tiles` does.
 - **Reads of the mosaic depended on where they started.** The WGS84 mosaic is
   a warped VRT. GDAL warps each of its blocks the same way every time, but it
   warps a large read in one piece, approximating the reprojection over the

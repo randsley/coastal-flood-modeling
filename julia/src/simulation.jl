@@ -189,6 +189,11 @@ inflates the figure by an order of magnitude.
   or "level" for a published total water level given as `tide_zh` with `surge`
   and `slr` 0. Kept in the metadata and written to the GeoTIFF tags; it does not
   change the result.
+- `level_points=nothing`, `baseline_points=nothing`: a level that varies along the
+  coast, for the scenario or the baseline: vectors of [`LevelPoint`](@ref), whose
+  reference is at the level given by the other arguments. The ground is shifted
+  row by row by the local level's difference from that level, so flooding,
+  connectivity and depth follow the sloping surface.
 - `verbose::Bool=true`
 
 # Returns
@@ -226,6 +231,8 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                borders=nothing,
                                return_depth::Bool=false,
                                sources=nothing,
+                               level_points=nothing,
+                               baseline_points=nothing,
                                verbose::Bool=true)
 
     levels = compute_thresholds(tide_zh, surge, slr;
@@ -233,6 +240,8 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                 baseline_tide_zh=baseline_tide_zh,
                                 baseline_surge=baseline_surge,
                                 baseline_slr=baseline_slr)
+    check_scenario_above_baseline(level_points, levels.total_water_level,
+                                  baseline_points, levels.baseline_water_level)
 
     if verbose
         println("Scenario TWL: $(round(levels.total_water_level, digits=2))m (ZH) -> " *
@@ -251,13 +260,19 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                 "$(round(mean(window.nodata_mask) * 100, digits=1))% NoData")
     end
 
+    # A sloping level: shift the ground instead of the water.
+    scenario_dem = shift_dem(dem, window.nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, level_points, levels.total_water_level))
+    baseline_dem = shift_dem(dem, window.nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, baseline_points, levels.baseline_water_level))
+
     # --- 2. SCENARIO FLOODING ------------------------------------------
     allowed(which) = borders === nothing ? nothing :
         border_mask(borders, which, size(dem))
     nodata_border = allowed(:nodata)
 
     verbose && println("Calculating hydrological connectivity (scenario)...")
-    scenario = connected_flood(dem, levels.flood_threshold;
+    scenario = connected_flood(scenario_dem, levels.flood_threshold;
                                nodata_mask=window.nodata_mask,
                                border_allowed=allowed(:scenario),
                                nodata_border_allowed=nodata_border)
@@ -272,7 +287,7 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
         baseline_source = "polygon:" * basename(water_mask_path)
     else
         verbose && println("Calculating hydrological connectivity (baseline)...")
-        baseline = connected_flood(dem, levels.baseline_threshold;
+        baseline = connected_flood(baseline_dem, levels.baseline_threshold;
                                    nodata_mask=window.nodata_mask,
                                    border_allowed=allowed(:baseline),
                                    nodata_border_allowed=nodata_border)
@@ -299,12 +314,15 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     metadata["downsample"] = Int(downsample)
     metadata["sources"] = sources === nothing ? Dict{String,String}() :
                           Dict{String,String}(sources)
+    metadata["level_points"] = collect(something(level_points, LevelPoint[]))
+    metadata["baseline_points"] = collect(something(baseline_points, LevelPoint[]))
     metadata["bounds_requested"] = bounds
     metadata["geotransform"] = window.geotransform
     metadata["crs"] = window.crs
 
     if return_depth
-        depth = static_depth(dem, levels.flood_threshold, flood_mask)
+        # L0 - z' is the local level minus the ground.
+        depth = static_depth(scenario_dem, levels.flood_threshold, flood_mask)
         merge!(metadata, depth_statistics(depth, window.geotransform, window.bounds))
         verbose && print_summary(metadata)
         return flood_mask, depth, window.geotransform, metadata

@@ -124,10 +124,16 @@ tile is in memory at a time.
 
 The tiles should cover their common bounding box, whose edge counts as open
 water where it is low. The thresholds are in the DEM datum (Cascais 1938, "NMM").
+
+`level_points` and `baseline_points` give a level that varies along the coast, as
+in [`run_simulation_on_vrt`](@ref), with `level_zh` and `baseline_level_zh` the
+levels (ZH) of their reference points, those of the thresholds.
 """
 function tile_borders(vrt_path::String, tiles::AbstractVector,
                       flood_threshold::Real, baseline_threshold::Real;
-                      downsample::Integer=1)
+                      downsample::Integer=1, level_points=nothing,
+                      baseline_points=nothing, level_zh=nothing,
+                      baseline_level_zh=nothing)
     out = Vector{Union{Nothing,TileBorders}}(nothing, length(tiles))
     windows = [output_window(vrt_path, t.bounds; downsample=downsample) for t in tiles]
     used = findall(!isnothing, windows)
@@ -160,9 +166,13 @@ function tile_borders(vrt_path::String, tiles::AbstractVector,
     for k in used
         g = grown[k]
         gt = windows[k].geotransform
-        window = read_dem_window(vrt_path,
-            (gt[1] + g[1] * gt[2], gt[4] + g[4] * gt[6],
-             gt[1] + g[3] * gt[2], gt[4] + g[2] * gt[6]); downsample=downsample)
+        read_bounds = (gt[1] + g[1] * gt[2], gt[4] + g[4] * gt[6],
+                       gt[1] + g[3] * gt[2], gt[4] + g[2] * gt[6])
+        window = read_dem_window(vrt_path, read_bounds; downsample=downsample)
+        scenario_dem = shift_dem(window.dem, window.nodata_mask, shift_for_rows(
+            vrt_path, read_bounds, downsample, level_points, level_zh))
+        baseline_dem = shift_dem(window.dem, window.nodata_mask, shift_for_rows(
+            vrt_path, read_bounds, downsample, baseline_points, baseline_level_zh))
         size(window.dem) == (g[3] - g[1], g[4] - g[2]) ||
             error("tile $(tiles[k].index): read $(size(window.dem)), " *
                   "expected $((g[3] - g[1], g[4] - g[2]))")
@@ -172,8 +182,9 @@ function tile_borders(vrt_path::String, tiles::AbstractVector,
         nodata_offset = total[:nodata]
         for name in names
             labels, n = name === :nodata ? (nodata_labels, n_nodata) :
-                label_pieces(window.dem .< Float32(name === :scenario ?
-                             flood_threshold : baseline_threshold), EDGES_AND_CORNERS)
+                name === :scenario ?
+                label_pieces(scenario_dem .< Float32(flood_threshold), EDGES_AND_CORNERS) :
+                label_pieces(baseline_dem .< Float32(baseline_threshold), EDGES_AND_CORNERS)
             offset = total[name]
             total[name] += n
             function piece((x, y))

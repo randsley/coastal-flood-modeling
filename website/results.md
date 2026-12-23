@@ -21,7 +21,7 @@ The origin of the 3.8 m tide and the 0.6 m surge was not recorded. The tide is n
 - the total, 3.53 m above the datum, is close to the 100-year level for 2071–2100 under RCP8.5 at Viana do Castelo (3.55 m) but 0.31 m above the same event at Aveiro (3.22 m), so the figure for Caminha→Aveiro probably overstates the flooding around the Ria;
 - the baseline, 1.80 m, leaves out today's mean sea level. With the highest tide and the 2024 level it would be 2.18 m, which would make the newly inundated area smaller.
 
-These figures will be recomputed once, with the levels changed together, rather than piecemeal.
+These figures will be recomputed once, with the levels changed together, rather than piecemeal. The Caminha→Aveiro flood has been recomputed with published levels; see [Caminha→Aveiro with published levels](#caminhaaveiro-with-published-levels). The other figures on this page and on [Impact](impact.md) are still for the earlier scenario.
 
 **Definition used**
 
@@ -123,3 +123,28 @@ channels and small low-lying parcels that a coarser one misses. At Espinho the
 difference between 50 cm and 2 m turned out to be negligible, but that is a
 result for this site and scenario, not a guarantee. Always quote the resolution
 alongside the area.
+
+## Caminha→Aveiro with published levels
+
+`scenarios/caminha_aveiro.toml` now uses published levels instead of the single 3.53 m:
+
+- **Scenario:** the 100-year extreme total water level for 2071–2100 under RCP8.5 of Antunes & Lemos (2025), 3.55 m above the datum at the Viana do Castelo tide gauge (41.683° N) and 3.22 m at the Aveiro gauge (40.65° N), interpolated by latitude between them and held beyond them (see [Method](method.md#a-level-that-varies-along-the-coast)). Viana do Castelo is the reference.
+- **Today's water:** the highest astronomical tide at Leixões plus the 2024 mean sea level, 2.18 m above the datum along the whole coast, instead of 1.80 m.
+
+| Run, `downsample=4`, 44 tiles | Newly inundated land | Baseline water | Gross |
+|---|---|---|---|
+| One level, 3.53 m; today's water 1.80 m (the table above) | 93.747 km² | 244.968 km² | 338.715 km² |
+| Sloping level; today's water 1.80 m | 83.554 km² | 244.968 km² | 328.522 km² |
+| **Sloping level; today's water 2.18 m** | **60.351 km²** | 268.171 km² | 328.522 km² |
+
+Python and Julia give identical flood and depth rasters, and identical tags, on all 44 tiles. Each run took about half an hour.
+
+The two changes account for the whole drop of 33.4 km²:
+
+- **The slope, −10.2 km².** Against the single 3.53 m, the water is lower from just south of Viana do Castelo, by up to 0.31 m at Aveiro and to its south. Almost all of the loss is around the Ria de Aveiro: in the tiles between 40.45° N and 40.90° N the newly inundated land falls from 71.0 km² to 60.9 km². North of Viana do Castelo the level is 3.55 m instead of 3.53 m, and the area there rises slightly.
+- **Today's water, −23.2 km².** Land between 1.80 m and 2.18 m that the sea reaches is now counted as today's water, not as new flooding. The gross area does not change.
+
+Depth over the newly inundated land, static and an upper bound: 11.692 km² at 0–0.3 m, 31.266 km² at 0.3–1 m, 16.293 km² at 1–2 m and 1.101 km² above 2 m; mean 0.77 m. The maximum, 13.39 m, is in the dredged harbour basins described above.
+
+**What these figures leave out.** Between the two gauges the level is an interpolation, not a published value. Both levels are for the open coast: inside the Ria de Aveiro the tide and surge arrive damped (Lopes et al. 2022), so the newly inundated land in the tiles between 40.45° N and 40.90° N, 44.7 km² or about three quarters of the total, is an upper bound until a dynamic model replaces the static level. As before, there are no waves, and low land that sluices or pumps keep dry today may be counted as existing water.
+

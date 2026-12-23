@@ -64,7 +64,8 @@ Mean sea level + tide + storm surge, **without waves**, above the datum, from [8
 
 - These are totals and cannot be split into tide, surge and rise. Give them with `level_zh` (see [Method](method.md#parts-or-a-total)).
 - Adding the highest tide to a 100-year surge does not give a 100-year level: [8] puts the return period of that sum at more than 400 years.
-- There is no site between Viana do Castelo and Aveiro. A level for Espinho or Porto is an interpolation, and should be given as the range between the two sites.
+- There is no site between Viana do Castelo and Aveiro. A level for Espinho or Porto is an interpolation, and should be given as the range between the two sites. For a region that spans both, give the two levels as level points (see [Method](method.md#a-level-that-varies-along-the-coast)), and the model interpolates between them by latitude.
+- The sites are the tide gauges of the hydrographic harbours ([8], §2.1). The paper gives no coordinates; the PSMSL station list [9] puts the Viana do Castelo gauge (station 1482) at 41.683° N, 8.833° W and the Aveiro gauge (station 1402) at 40.65° N, 8.75° W. [8] gives chart datum as 2.00 below the Cascais 1938 datum at both harbours.
 - Waves raise the water at the shore further (set-up and run-up), which none of these levels include.
 
 ## How the published scenario compares
@@ -88,3 +89,4 @@ The `scenarios/` folder has Espinho examples at the two published totals (`espin
 6. Rocha, C., Antunes, C., & Catita, C. (2020). *Water*, 12, 360. <https://doi.org/10.3390/w12020360>
 7. National Roadmap for Adaptation 2100 (RNA2100), WP4C5. <https://rna2100.apambiente.pt/sites/default/files/inline-files/wp4c5_sectoral_impacts_modelling-coastal_areas_from_sea_level_rise_to_coastal_erosion.pdf>
 8. Antunes, C., & Lemos, G. (2025). *Estuarine, Coastal and Shelf Science*, 313, 109060. <https://doi.org/10.1016/j.ecss.2024.109060>
+9. Permanent Service for Mean Sea Level (PSMSL), station pages for VIANA (1482) and AVEIRO (1402), data authority Instituto Hidrográfico. <https://psmsl.org/data/obtaining/stations/1482.php>, <https://psmsl.org/data/obtaining/stations/1402.php>

@@ -10,6 +10,7 @@ import csv
 from pathlib import Path
 
 from .impact import depth_images, number, unrounded, water_images, write_page
+from .levels import point_rows
 
 TEMPLATE = Path(__file__).with_name("report.html")
 
@@ -75,7 +76,8 @@ def report_data(result, levels, records, depth_path, mask_path=None, sections=No
                      "surge": float(levels["surge"]), "slr": float(levels["slr"]),
                      "level_m": number(levels["flood_threshold"], 3),
                      "level_zh": levels.get("level_zh"),
-                     "sources": dict(levels.get("sources") or {})},
+                     "sources": dict(levels.get("sources") or {}),
+                     "points": point_rows(levels.get("level_points"))},
         "totals": {
             "new_km2": number(area, 3),
             "depth_mean_m": number(result["depth_mean_m"], 2),
@@ -121,7 +123,8 @@ def save_report(result, levels, records, depth_path, path, mask_path=None,
         if there is a census, "sections".
     levels : dict
         The water levels, from `compute_thresholds`; optionally with level_zh,
-        for a published total water level, and sources (see
+        for a published total water level, level_points, for a level that
+        varies along the coast, and sources (see
         `run_simulation_on_vrt`).
     records : list of dict
         The records of `assess_buildings` that `sections` and `access` used.

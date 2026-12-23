@@ -153,7 +153,11 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         baseline_surge=get(kwargs, :baseline_surge, 0.0),
         baseline_slr=get(kwargs, :baseline_slr, 0.0))
     borders = tile_borders(vrt_path, tiles, levels.flood_threshold,
-                           levels.baseline_threshold; downsample=downsample)
+                           levels.baseline_threshold; downsample=downsample,
+                           level_points=get(kwargs, :level_points, nothing),
+                           baseline_points=get(kwargs, :baseline_points, nothing),
+                           level_zh=levels.total_water_level,
+                           baseline_level_zh=levels.baseline_water_level)
 
     results = []
     totals = Dict{String,Any}(

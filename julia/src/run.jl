@@ -39,7 +39,11 @@ function run_config(path::AbstractString; output=nothing)
         water_polygon_is_land = config.water_mask_is_land,
         downsample = config.downsample,
         sources = config.sources,
+        level_points = config.level_points,
+        baseline_points = config.baseline_points,
     )
+    # The scenario's level, that of its reference point if it has points.
+    level_zh = config.tide_zh + config.surge + config.slr
 
     if config.tile_size === nothing
         result = run_simulation_on_vrt(
@@ -53,7 +57,8 @@ function run_config(path::AbstractString; output=nothing)
             save_html_map(mask, metadata, joinpath(dir, "flood.html"); depth=depth)
         if config.critical_level
             level, nodata_mask, gt, crs = critical_level_on_vrt(
-                config.dem, config.bounds; downsample=config.downsample)
+                config.dem, config.bounds; downsample=config.downsample,
+                level_points=config.level_points, level_zh=level_zh)
             save_critical_geotiff(level, nodata_mask, gt, crs,
                                   joinpath(dir, "critical_level.tif");
                                   maximum=config.critical_level_max)
@@ -77,7 +82,9 @@ function run_config(path::AbstractString; output=nothing)
     if config.critical_level
         critical = process_critical_tiles(config.dem, tiles, dir;
                                           downsample=config.downsample,
-                                          maximum=config.critical_level_max)
+                                          maximum=config.critical_level_max,
+                                          level_points=config.level_points,
+                                          level_zh=level_zh)
         merge_tiles_to_vrt(critical.files, joinpath(dir, "merged_critical.vrt"))
     end
     if config.depth
@@ -130,12 +137,15 @@ function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
                         Dict{String,Any}("tide_zh" => config.tide_zh,
                                          "surge" => config.surge, "slr" => config.slr,
                                          "level_zh" => config.level_zh,
-                                         "sources" => config.sources),
+                                         "sources" => config.sources,
+                                         "level_points" => config.level_points),
                         joinpath(dir, "impact_map.html"); sections=totals, access, mask_path)
         levels = compute_thresholds(
             config.tide_zh, config.surge, config.slr; config.datum_offset,
             config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
-        levels = merge(levels, (level_zh=config.level_zh, sources=config.sources))
+        levels = merge(levels, (level_zh=config.level_zh, sources=config.sources,
+                                level_points=config.level_points,
+                                baseline_points=config.baseline_points))
         save_report(result, levels, records, depth_path, joinpath(dir, "report.html");
                     mask_path, sections, access)
     end

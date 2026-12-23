@@ -205,7 +205,8 @@ function impact_data(records, depth_path, exposure, scenario;
         "scenario" => Dict{String,Any}(
             (k => Float64(scenario[k]) for k in ("tide_zh", "surge", "slr"))...,
             "level_zh" => get(scenario, "level_zh", nothing),
-            "sources" => Dict{String,String}(get(scenario, "sources", Dict{String,String}()))),
+            "sources" => Dict{String,String}(get(scenario, "sources", Dict{String,String}())),
+            "points" => point_rows(get(scenario, "level_points", nothing))),
         "totals" => Dict{String,Any}(
             "buildings_affected" => exposure["buildings_affected"],
             "damage_eur" => rounded(exposure["damage_eur"], 0),

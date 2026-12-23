@@ -18,6 +18,7 @@ from rasterio.windows import Window
 
 from .depth import depth_band_index
 from .exposure import parse_wkb_polygons
+from .levels import point_rows
 from .output import DEPTH_BAND_RGBA
 from .simulation import CLASS_BASELINE, CLASS_NEW
 
@@ -172,7 +173,8 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
         "bounds": bounds,
         "scenario": {**{k: float(scenario[k]) for k in ("tide_zh", "surge", "slr")},
                      "level_zh": scenario.get("level_zh"),
-                     "sources": dict(scenario.get("sources") or {})},
+                     "sources": dict(scenario.get("sources") or {}),
+                     "points": point_rows(scenario.get("level_points"))},
         "totals": {
             "buildings_affected": exposure["buildings_affected"],
             "damage_eur": number(exposure["damage_eur"], 0),
@@ -220,7 +222,8 @@ def save_impact_map(records, depth_path, exposure, scenario, path, sections=None
         The summary of `assess_buildings`.
     scenario : dict
         tide_zh, surge and slr, in metres; optionally level_zh, for a published
-        total water level, and sources (see `run_simulation_on_vrt`).
+        total water level, sources (see `run_simulation_on_vrt`) and
+        level_points, for a level that varies along the coast.
     path : str or Path
         HTML file to write. It loads Leaflet and the basemap from the web.
     sections : dict, optional

@@ -78,16 +78,24 @@ end
 
 
 """
-    critical_level_on_vrt(vrt_path, bounds; downsample=1)
+    critical_level_on_vrt(vrt_path, bounds; downsample=1, level_points=nothing,
+                          level_zh=nothing)
 
 The critical level of one region, in memory. Returns `(level, nodata_mask,
 geotransform, crs)`; `level` is unclipped, with values also on NoData pixels,
 and [`save_critical_geotiff`](@ref) clips and masks it.
+
+With `level_points` (see [`LevelPoint`](@ref)) the level varies along the coast,
+and the raster holds the level at the reference point, `level_zh` metres above ZH
+in the scenario, at which each pixel floods.
 """
-function critical_level_on_vrt(vrt_path::String, bounds::Tuple; downsample::Integer=1)
+function critical_level_on_vrt(vrt_path::String, bounds::Tuple; downsample::Integer=1,
+                               level_points=nothing, level_zh=nothing)
     check_window(vrt_path, bounds; downsample=downsample)
     w = read_dem_window(vrt_path, bounds; downsample=downsample)
-    return critical_level(w.dem; nodata_mask=w.nodata_mask), w.nodata_mask,
+    dem = shift_dem(w.dem, w.nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, level_points, level_zh))
+    return critical_level(dem; nodata_mask=w.nodata_mask), w.nodata_mask,
            w.geotransform, w.crs
 end
 
@@ -129,7 +137,8 @@ local_ranges(window, part) =
 
 """
     process_critical_tiles(vrt_path, tiles, output_dir; downsample=1,
-                           maximum=CRITICAL_LEVEL_MAX_M, verbose=true)
+                           maximum=CRITICAL_LEVEL_MAX_M, verbose=true,
+                           level_points=nothing, level_zh=nothing)
 
 Write the critical level of a tiled region, one GeoTIFF per tile core,
 `tile_NNN_critical.tif`.
@@ -143,13 +152,18 @@ single pass over the whole region, while only one tile and the shared strips are
 in memory. Whether NoData lies outside the DEM's coverage is decided for the
 whole region, as [`tile_borders`](@ref) does.
 
+`level_points` and `level_zh` give a level that varies along the coast, as in
+[`critical_level_on_vrt`](@ref).
+
 Returns a named tuple: `files` (the GeoTIFFs written, by tile), `rounds` and
 `tile_runs`.
 """
 function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_dir::String;
                                 downsample::Integer=1, maximum::Real=CRITICAL_LEVEL_MAX_M,
-                                verbose::Bool=true)
+                                verbose::Bool=true, level_points=nothing,
+                                level_zh=nothing)
     check_maximum(maximum)
+    mkpath(output_dir)
     start = now()
     cores, region, gt = critical_windows(vrt_path, tiles, downsample)
     # One pixel, or to the region's edge if the core is at most one short.
@@ -193,6 +207,8 @@ function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_
             end
 
             w = read_dem_window(vrt_path, bounds_of(g); downsample=downsample)
+            dem = shift_dem(w.dem, w.nodata_mask, shift_for_rows(
+                vrt_path, bounds_of(g), downsample, level_points, level_zh))
             size(w.dem) == size(seeds) ||
                 error("tile $(tiles[k].index): read $(size(w.dem)), expected $(size(seeds))")
             edge = falses(size(w.dem))
@@ -201,7 +217,7 @@ function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_
             g[2] == region[2] && (edge[:, 1] .= true)
             g[4] == region[4] && (edge[:, end] .= true)
             level = critical_level(
-                w.dem; nodata_mask=w.nodata_mask, border_allowed=edge,
+                dem; nodata_mask=w.nodata_mask, border_allowed=edge,
                 nodata_border_allowed=border_mask(borders[k], :nodata, size(w.dem)),
                 seed_levels=seeds)
             runs += 1

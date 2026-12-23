@@ -18,6 +18,11 @@ from rasterio.features import rasterize
 from .dem import pixel_dimensions_m, read_dem_window
 from .depth import depth_statistics, static_depth
 from .flood import connected_flood
+from .levels import (
+    check_scenario_above_baseline,
+    shift_dem,
+    shift_for_rows,
+)
 
 CLASS_DRY = 0
 CLASS_NEW = 1
@@ -227,6 +232,8 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                           borders=None,
                           return_depth=False,
                           sources=None,
+                          level_points=None,
+                          baseline_points=None,
                           verbose=True):
     """
     Run a coastal flood simulation and separate new inundation from water that
@@ -283,6 +290,13 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "level" for a published total water level given as `tide_zh` with
         `surge` and `slr` 0. Kept in the metadata and written to the GeoTIFF
         tags; it does not change the result.
+    level_points, baseline_points : list of dict, optional
+        A level that varies along the coast, for the scenario or the baseline:
+        points from `levels.check_points`, whose reference is at the level
+        given by the other arguments. The ground is shifted row by row by the
+        local level's difference from that level (see `levels`), so flooding,
+        connectivity and depth follow the sloping surface. Without them the
+        level is the same everywhere.
     verbose : bool, optional
 
     Returns
@@ -318,6 +332,8 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     flood_threshold = levels["flood_threshold"]
     baseline_water_level = levels["baseline_water_level"]
     baseline_threshold = levels["baseline_threshold"]
+    check_scenario_above_baseline(level_points, total_water_level,
+                                  baseline_points, baseline_water_level)
 
     if verbose:
         print(f"Scenario TWL: {total_water_level:.2f}m (ZH) -> "
@@ -335,6 +351,12 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
               f"(downsample={downsample}), "
               f"{np.mean(nodata_mask) * 100:.1f}% NoData")
 
+    # A sloping level: shift the ground instead of the water.
+    scenario_dem = shift_dem(dem, nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, level_points, total_water_level))
+    baseline_dem = shift_dem(dem, nodata_mask, shift_for_rows(
+        vrt_path, bounds, downsample, baseline_points, baseline_water_level))
+
     # --- 2. SCENARIO FLOODING ------------------------------------------
     def allowed(which):
         return None if borders is None else borders.mask(which, dem.shape)
@@ -343,7 +365,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
 
     if verbose:
         print("Calculating hydrological connectivity (scenario)...")
-    scenario = connected_flood(dem, flood_threshold, nodata_mask,
+    scenario = connected_flood(scenario_dem, flood_threshold, nodata_mask,
                                allowed("scenario"),
                                nodata_border_allowed=nodata_border)
 
@@ -359,7 +381,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     else:
         if verbose:
             print("Calculating hydrological connectivity (baseline)...")
-        baseline = connected_flood(dem, baseline_threshold, nodata_mask,
+        baseline = connected_flood(baseline_dem, baseline_threshold, nodata_mask,
                                    allowed("baseline"),
                                    nodata_border_allowed=nodata_border)
         baseline_source = "morphological"
@@ -390,13 +412,16 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "baseline_source": baseline_source,
         "downsample": downsample,
         "sources": dict(sources or {}),
+        "level_points": list(level_points or []),
+        "baseline_points": list(baseline_points or []),
         "bounds_requested": tuple(bounds),
         "crs": crs,
         "transform": transform,
     })
 
     if return_depth:
-        depth = static_depth(dem, flood_threshold, flood_mask)
+        # L0 - z' is the local level minus the ground.
+        depth = static_depth(scenario_dem, flood_threshold, flood_mask)
         metadata.update(depth_statistics(depth, transform, bounds_read))
 
     if verbose:

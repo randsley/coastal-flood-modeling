@@ -1,0 +1,46 @@
+# A water level that varies along the coast, for the scenario and the baseline.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_slope"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+downsample = 1
+
+critical_level = true
+
+[scenario]
+datum_offset = 2.0
+
+[[scenario.level_point]]
+name = "North"
+lat = 40.995
+level_zh = 5.53
+source = "Parity test: the level of rough.toml"
+reference = true
+
+[[scenario.level_point]]
+name = "South"
+lat = 40.975
+level_zh = 5.13
+source = "Parity test: 0.4 m lower"
+
+[[baseline.level_point]]
+name = "North"
+lat = 40.99
+level_zh = 3.8
+source = "Parity test: the baseline of rough.toml"
+
+[[baseline.level_point]]
+name = "South"
+lat = 40.98
+level_zh = 3.6
+source = "Parity test: 0.2 m lower"
+reference = true
+
+[exposure]
+buildings = "../dems/rough_buildings.geojson"
+census = "../dems/rough_sections.geojson"
+
+[access]
+network = "../dems/rough_roads.geojson"
+sites = "../dems/rough_sites.csv"
+detour = 300.0

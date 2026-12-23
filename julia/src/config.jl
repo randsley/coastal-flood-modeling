@@ -6,8 +6,9 @@ const CONFIG_KEYS = Dict(
     "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample",
            "critical_level", "critical_level_max"],
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
-                   "tide_source", "surge_source", "slr_reference"],
-    "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land"],
+                   "tide_source", "surge_source", "slr_reference", "level_point"],
+    "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land",
+                   "level_point"],
     "tiles" => ["size", "overlap"],
     "exposure" => ["buildings", "layer", "census", "census_layer",
                    "landuse", "landuse_layer"],
@@ -30,6 +31,11 @@ A scenario gives its level either as `tide_zh + surge + slr` or, for a published
 total water level, as `level_zh`. With `level_zh`, `tide_zh` holds that total and
 `surge` and `slr` are 0, so the level is the same number. `sources` maps "tide",
 "surge", "slr" or "level" to the text that says where the value comes from.
+
+A level that varies along the coast is given as level points
+(`[[scenario.level_point]]`, and the same for the baseline). Then `tide_zh` (or
+`baseline_tide_zh`) is the level of the reference point, surge and rise are 0, and
+`level_points` holds the points from south to north, each with its own source.
 """
 struct Config
     dem::String
@@ -64,6 +70,8 @@ struct Config
     sources::Dict{String,String}
     critical_level::Bool
     critical_level_max::Float64
+    level_points::Union{Nothing,Vector{LevelPoint}}
+    baseline_points::Union{Nothing,Vector{LevelPoint}}
 end
 
 
@@ -116,7 +124,29 @@ function load_config(path::AbstractString)
         haskey(scenario, key) && !(scenario[key] isa AbstractString) &&
             throw(ArgumentError("$path: scenario.$key must be text"))
     end
-    if level !== nothing
+
+    tide = get(baseline, "tide_zh", nothing)
+    baseline_points = nothing
+    if haskey(baseline, "level_point")
+        clash = sort!([k for k in ("tide_zh", "surge", "slr", "water_mask")
+                       if haskey(baseline, k)])
+        isempty(clash) || throw(ArgumentError(
+            "$path: give either baseline.level_point or $(join(clash, ", ")), not both"))
+        baseline_points = check_points(baseline["level_point"], "$path: [baseline]")
+        tide = reference_level(baseline_points)
+    end
+    points = nothing
+    if haskey(scenario, "level_point")
+        clash = sort!(collect(setdiff(keys(scenario), ("level_point", "datum_offset"))))
+        isempty(clash) || throw(ArgumentError(
+            "$path: with scenario.level_point, the level and its source are given by " *
+            "the points; remove $(join(clash, ", "))"))
+        points = check_points(scenario["level_point"], "$path: [scenario]")
+        tide === nothing && throw(ArgumentError(
+            "$path: with scenario.level_point, baseline.tide_zh or " *
+            "baseline.level_point is required"))
+        tide_zh, surge, slr = reference_level(points), 0.0, 0.0
+    elseif level !== nothing
         isempty(parts) || throw(ArgumentError(
             "$path: give either scenario.level_zh or tide_zh, surge and slr, not both"))
         described = sort!([k for (k, _) in SOURCE_KEYS
@@ -126,7 +156,7 @@ function load_config(path::AbstractString)
             "with level_zh use level_source"))
         required("scenario", "level_source")
         # Today's water can no longer default to the scenario's tide.
-        haskey(baseline, "tide_zh") || throw(ArgumentError(
+        tide === nothing && throw(ArgumentError(
             "$path: with scenario.level_zh, baseline.tide_zh is required"))
         tide_zh, surge, slr = Float64(level), 0.0, 0.0
     else
@@ -138,6 +168,13 @@ function load_config(path::AbstractString)
     end
     sources = Dict{String,String}(part => scenario[key]
                                   for (key, part) in SOURCE_KEYS if haskey(scenario, key))
+    baseline_surge = baseline_points === nothing ? Float64(get(baseline, "surge", 0.0)) : 0.0
+    baseline_slr = baseline_points === nothing ? Float64(get(baseline, "slr", 0.0)) : 0.0
+    if points !== nothing || baseline_points !== nothing
+        check_scenario_above_baseline(
+            points, tide_zh + surge + slr, baseline_points,
+            something(tide, tide_zh) + baseline_surge + baseline_slr)
+    end
     level_max = Float64(get(top, "critical_level_max", CRITICAL_LEVEL_MAX_M))
     isfinite(level_max) && level_max < NODATA_FILL || throw(ArgumentError(
         "$path: critical_level_max must be finite and below $NODATA_FILL"))
@@ -153,9 +190,9 @@ function load_config(path::AbstractString)
         surge,
         slr,
         required("scenario", "datum_offset"),
-        get(baseline, "tide_zh", nothing),
-        get(baseline, "surge", 0.0),
-        get(baseline, "slr", 0.0),
+        tide === nothing ? nothing : Float64(tide),
+        baseline_surge,
+        baseline_slr,
         water_mask === nothing ? nothing : joinpath(folder, water_mask),
         get(baseline, "water_mask_is_land", false),
         isempty(tiles) ? nothing : required("tiles", "size"),
@@ -175,5 +212,7 @@ function load_config(path::AbstractString)
         sources,
         get(top, "critical_level", false),
         level_max,
+        points,
+        baseline_points,
     )
 end

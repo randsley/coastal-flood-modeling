@@ -1,0 +1,31 @@
+# The sloping level of rough_slope.toml, in tiles and at half resolution.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_slope_tiled"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+downsample = 2
+
+critical_level = true
+
+[scenario]
+datum_offset = 2.0
+
+[[scenario.level_point]]
+name = "North"
+lat = 40.995
+level_zh = 5.53
+source = "Parity test: the level of rough.toml"
+reference = true
+
+[[scenario.level_point]]
+name = "South"
+lat = 40.975
+level_zh = 5.13
+source = "Parity test: 0.4 m lower"
+
+[baseline]
+tide_zh = 3.8
+
+[tiles]
+size = 0.013
+overlap = 0.002

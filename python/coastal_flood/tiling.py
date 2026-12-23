@@ -171,8 +171,11 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         simulation_kwargs.get("baseline_surge", 0.0),
         simulation_kwargs.get("baseline_slr", 0.0),
     )
-    borders = tile_borders(vrt_path, tiles, levels["flood_threshold"],
-                           levels["baseline_threshold"], downsample)
+    borders = tile_borders(
+        vrt_path, tiles, levels["flood_threshold"], levels["baseline_threshold"],
+        downsample, simulation_kwargs.get("level_points"),
+        simulation_kwargs.get("baseline_points"), levels["total_water_level"],
+        levels["baseline_water_level"])
 
     results = []
     totals = {

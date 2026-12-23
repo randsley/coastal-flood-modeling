@@ -36,6 +36,41 @@ slr = 0.233
 
 `level_zh` cannot be combined with `tide_zh`, `surge` or `slr`. Without a scenario tide, today's water has no default, so `baseline.tide_zh` is required. The parts take `tide_source`, `surge_source` and `slr_reference` instead. All four keys are free text, written to the GeoTIFF tags and shown on the report and the maps; they do not change the result.
 
+### A level that varies along the coast
+
+One level for a long stretch of coast is wrong at one end or the other: the 100-year level for 2071–2100 under RCP8.5 is 3.55 m above the datum at Viana do Castelo and 3.22 m at Aveiro ([Reference levels](reference-levels.md#extreme-total-water-levels)). Give the level at a few sites instead, each with its own source, and mark one as the reference:
+
+```toml
+[scenario]
+datum_offset = 2.0
+
+[[scenario.level_point]]
+name = "Viana do Castelo"
+lat = 41.683333          # the harbour tide gauge, PSMSL station 1482
+level_zh = 5.55          # 3.55 m above the datum + 2.00
+source = "Antunes & Lemos (2025), Table 4: Viana do Castelo, 100-year, 2071-2100, RCP8.5"
+reference = true
+
+[[scenario.level_point]]
+name = "Aveiro"
+lat = 40.65              # PSMSL station 1402
+level_zh = 5.22
+source = "Antunes & Lemos (2025), Table 4: Aveiro, 100-year, 2071-2100, RCP8.5"
+
+[baseline]
+tide_zh = 3.95           # required with level points
+slr = 0.233
+```
+
+- Between the points the level is interpolated linearly by latitude, from the latitude of each row's centre. North of the northernmost point and south of the southernmost it is held at that point's level.
+- Interpolated levels are not published values. Wherever the coast lies between two sites, the level there is an assumption that the sea surface varies smoothly between them.
+- The flood follows the sloping surface by shifting the ground instead of the water: each pixel's height is lowered by the local level's rise above the reference level, `z' = z − (L(p) − L0)`, and the shifted ground is flooded at `L0` exactly as with one level. Connectivity is therefore that of the sloping surface, and the depth, `L0 − z'`, is the local level minus the ground. Flooding at one level and then comparing each pixel with its own level would not work: it can leave wet pixels with no connection to the sea.
+- The thresholds in the tags, the summary and the maps are those of the reference point. With every point at the same level the result is identical, pixel for pixel, to a run with that one level.
+- The shift is computed from each row's place in the whole mosaic, so tiles agree exactly along their borders, and a tiled run equals a single pass.
+- `[baseline]` takes `[[baseline.level_point]]` the same way, instead of `tide_zh`, `surge` and `slr`. The scenario must be at least as high as today's water at every latitude.
+- `level_point` cannot be combined with `tide_zh`, `surge`, `slr`, `level_zh` or the source keys in the same table.
+- The levels are open-coast values. Inside lagoons and estuaries, such as the Ria de Aveiro, the tide and surge arrive damped (Lopes et al. 2022), so the area, depth and damage there are upper bounds. The report and the impact map say so whenever level points are used.
+
 ## Connected flooding
 
 1. **Sources**: water enters at the edge of the window, and where low ground meets the outside of the DEM coverage
@@ -130,7 +165,8 @@ newly inundated  = critical_level < L_scenario  AND NOT  critical_level < L_base
 which is what `connected_flood` and the classified raster give, pixel for pixel. Set `critical_level = true` in a scenario file to write it (see [Output files](outputs.md#geotiff-files)).
 
 - **The cut-off.** Ground that floods only at `critical_level_max` (default 10 m above the datum) or higher is written as that value, so that high ground compresses well. It is a storage choice, not a physical value: thresholds up to it are exact, and 10 m is over twice the highest published total water level on [Reference levels](reference-levels.md). Above it the raster says only "this level or higher".
-- **What it leaves out.** It is the extent of a level held still: no waves, no flow over time, and the same level along the whole coast. It follows the DEM only, so a `water_mask` polygon for today's water is not part of it.
+- **A sloping level.** With [level points](#a-level-that-varies-along-the-coast), the raster is computed on the shifted ground, so it holds the level *at the reference point* at which each pixel floods, for the scenario's slope. Thresholding it at the reference level gives the scenario's flood. The difference between sites changes with the event (0.20 m for the 4-year level of 2071–2100 under RCP8.5, 0.33 m for the 100-year level), so each slope needs its own raster. With level points, today's water usually follows another surface, so the baseline is not a threshold of the same raster.
+- **What it leaves out.** It is the extent of a level held still: no waves and no flow over time. It follows the DEM only, so a `water_mask` polygon for today's water is not part of it.
 - **Tiles.** Each tile is computed on its core grown by one pixel, so that any two neighbouring pixels are together in some tile. The pixels a tile shares with its neighbours start at the lowest level any of them has found there, and tiles are computed again until no shared level falls. The result equals a single pass over the region, pixel for pixel; the test suites and the parity check assert it. Only one tile and the shared strips are in memory.
 - **Memory.** scikit-image needs about 100 bytes a pixel, so the Python version is for windows of a few tens of millions of pixels: run large regions in tiles. See [Large regions](tiling.md#critical-level).
 
