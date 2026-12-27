@@ -1,6 +1,7 @@
 """GeoTIFF and HTML map output."""
 
 import base64
+from html import escape
 from io import BytesIO
 
 import numpy as np
@@ -9,6 +10,7 @@ from PIL import Image
 
 from .depth import DEPTH_BAND_LABELS, depth_band_index
 from .levels import INTERPOLATION, points_tag
+from .region import PORTUGAL
 from .simulation import CLASS_BASELINE, CLASS_NEW
 
 # Newly inundated land by hazard band, shallow to deep, and baseline water, as
@@ -35,6 +37,7 @@ def save_flood_geotiff(flood_mask, transform, metadata, output_file, compress=Tr
     compress : bool, optional
     """
     save_array = flood_mask.astype(np.uint8)
+    datum = metadata.get("region", PORTUGAL).dem_datum
 
     profile = {
         'driver': 'GTiff',
@@ -56,8 +59,8 @@ def save_flood_geotiff(flood_mask, transform, metadata, output_file, compress=Tr
             CLASS_0='dry land',
             CLASS_1='newly inundated land',
             CLASS_2='baseline water',
-            FLOOD_THRESHOLD_NMM=f"{metadata['flood_threshold']:.3f}",
-            BASELINE_THRESHOLD_NMM=f"{metadata['baseline_threshold']:.3f}",
+            **{f"FLOOD_THRESHOLD_{datum}": f"{metadata['flood_threshold']:.3f}",
+               f"BASELINE_THRESHOLD_{datum}": f"{metadata['baseline_threshold']:.3f}"},
             AREA_NEW_KM2=f"{metadata['flooded_area_new_km2']:.6f}",
             AREA_BASELINE_KM2=f"{metadata['baseline_area_km2']:.6f}",
             AREA_GROSS_KM2=f"{metadata['flooded_area_gross_km2']:.6f}",
@@ -78,20 +81,23 @@ def source_tags(metadata):
     total water level also gets WATER_LEVEL_ZH, since the tags then have no tide,
     surge and rise to add up. A level that varies along the coast gets
     LEVEL_POINTS (or BASELINE_LEVEL_POINTS) and LEVEL_INTERPOLATION; its
-    WATER_LEVEL_ZH and thresholds are those of the reference point. Heights are in metres; NMM, in the threshold tags,
-    is the DEM's Cascais 1938 datum.
+    WATER_LEVEL_ZH and thresholds are those of the reference point. Heights are in metres. The names of the tags
+    end in the region's abbreviations of its chart datum and of the DEM's datum:
+    ZH and NMM (Cascais 1938) for Portugal.
     """
+    region = metadata.get("region", PORTUGAL)
+    total = f"WATER_LEVEL_{region.chart_datum}"
     sources = metadata.get("sources") or {}
     tags = {SOURCE_TAGS[part]: text for part, text in sources.items()}
     if "level" in sources:
-        tags["WATER_LEVEL_ZH"] = f"{metadata['total_water_level']:.3f}"
+        tags[total] = f"{metadata['total_water_level']:.3f}"
     for key, name in (("level_points", "LEVEL_POINTS"),
                       ("baseline_points", "BASELINE_LEVEL_POINTS")):
         if metadata.get(key):
-            tags[name] = points_tag(metadata[key])
+            tags[name] = points_tag(metadata[key], region.chart_datum)
             tags["LEVEL_INTERPOLATION"] = INTERPOLATION
     if metadata.get("level_points"):
-        tags["WATER_LEVEL_ZH"] = f"{metadata['total_water_level']:.3f}"
+        tags[total] = f"{metadata['total_water_level']:.3f}"
     return tags
 
 
@@ -125,9 +131,10 @@ def save_depth_geotiff(depth, transform, metadata, output_file, compress=True):
     if compress:
         profile.update(compress='lzw', predictor=3)
 
+    datum = metadata.get("region", PORTUGAL).dem_datum
     tags = {
         "DEPTH": "static: the scenario water level held indefinitely, an upper bound",
-        "FLOOD_THRESHOLD_NMM": f"{metadata['flood_threshold']:.3f}",
+        f"FLOOD_THRESHOLD_{datum}": f"{metadata['flood_threshold']:.3f}",
         "DEPTH_MAX_M": f"{metadata['depth_max_m']:.3f}",
         "DEPTH_MEAN_M": f"{metadata['depth_mean_m']:.3f}",
         "DEPTH_BANDS_M": "0-0.3, 0.3-1, 1-2, >2 (each includes its upper limit)",
@@ -239,7 +246,9 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
             floodOverlay.bindPopup("{popup}");
         """
 
-    levels_text = (f'Total water level: {metadata["total_water_level"]}m (ZH)'
+    region = metadata.get("region", PORTUGAL)
+    levels_text = (f'Total water level: {metadata["total_water_level"]}m '
+                   f'({region.chart_datum})'
                    if "level" in (metadata.get("sources") or {}) else
                    f'Tide: {metadata["tide_zh"]}m + Surge: {metadata["surge"]}m '
                    f'+ SLR: {metadata["slr"]}m')
@@ -326,8 +335,8 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
                 '<b>Gross below water level:</b> {metadata["flooded_area_gross_km2"]:.3f} km²<br>' +
                 '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                 '<hr>' +
-                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m (ZH) → {metadata["flood_threshold"]:.2f} m (NMM, the Cascais 1938 datum){slope_note}<br>' +
-                '<b>Baseline TWL:</b> {metadata["baseline_water_level"]:.2f} m (ZH) → {metadata["baseline_threshold"]:.2f} m (NMM)<br>' +
+                '<b>Scenario TWL:</b> {metadata["total_water_level"]:.2f} m ({region.chart_datum}) → {metadata["flood_threshold"]:.2f} m ({region.dem_datum}, the {escape(region.dem_datum_name)} datum){slope_note}<br>' +
+                '<b>Baseline TWL:</b> {metadata["baseline_water_level"]:.2f} m ({region.chart_datum}) → {metadata["baseline_threshold"]:.2f} m ({region.dem_datum})<br>' +
                 '<b>New / baseline pixels:</b> {metadata["pixels_new"]:,} / {metadata["pixels_baseline"]:,}<br>' +
                 '<small>Pixel size: {metadata["pixel_size_m"][0]:.2f}m × {metadata["pixel_size_m"][1]:.2f}m' +
                 ' (downsample {metadata["downsample"]})</small>' +
@@ -362,7 +371,7 @@ def save_html_map(flood_mask, metadata, output_file, map_center=None, zoom=12,
     </script>
     <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; background: white; padding: 5px; border-radius: 3px; font-size: 10px;">
         Generated with Python + Rasterio | {levels_text}
-        | Baseline: {metadata["baseline_tide_zh"]}m (ZH), {metadata["baseline_source"]}
+        | Baseline: {metadata["baseline_tide_zh"]}m ({region.chart_datum}), {metadata["baseline_source"]}
     </div>
 </body>
 </html>

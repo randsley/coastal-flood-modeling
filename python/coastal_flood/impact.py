@@ -20,6 +20,7 @@ from .depth import depth_band_index
 from .exposure import parse_wkb_polygons
 from .levels import point_rows
 from .output import DEPTH_BAND_RGBA
+from .region import PORTUGAL, region_page_data
 from .simulation import CLASS_BASELINE, CLASS_NEW
 
 TEMPLATE = Path(__file__).with_name("impact_map.html")
@@ -148,7 +149,7 @@ def write_page(template, data, path):
 
 
 def impact_data(records, depth_path, exposure, scenario, sections=None, access=None,
-                mask_path=None):
+                mask_path=None, region=PORTUGAL):
     """The data of the map; see `save_impact_map`."""
     images, bounds = depth_images(depth_path)
     routes = ("distance_dry_m", "distance_emergency_m", "distance_car_m")
@@ -170,6 +171,7 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
             **{d: number(found[d]) for d in routes if access}})
 
     data = {
+        "region": region_page_data(region),
         "bounds": bounds,
         "scenario": {**{k: float(scenario[k]) for k in ("tide_zh", "surge", "slr")},
                      "level_zh": scenario.get("level_zh"),
@@ -207,7 +209,7 @@ def impact_data(records, depth_path, exposure, scenario, sections=None, access=N
 
 
 def save_impact_map(records, depth_path, exposure, scenario, path, sections=None,
-                    access=None, mask_path=None):
+                    access=None, mask_path=None, region=PORTUGAL):
     """
     Write an interactive map with layers for depth, today's water, buildings
     (coloured by damage or by access), flooded roads and critical sites.
@@ -232,8 +234,10 @@ def save_impact_map(records, depth_path, exposure, scenario, path, sections=None
         The result of `assess_access`.
     mask_path : str or Path, optional
         The classified raster of the same run, for today's water.
+    region : Region, optional
+        For the credits and the names of the datums; see `load_region`.
     """
     data = impact_data(records, depth_path, exposure, scenario, sections, access,
-                       mask_path)
+                       mask_path, region)
     write_page(TEMPLATE, data, path)
     print(f"✓ Impact map saved to: {path}")

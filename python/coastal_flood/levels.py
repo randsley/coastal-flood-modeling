@@ -169,15 +169,15 @@ def check_scenario_above_baseline(points, level_zh, baseline_points,
     if low.size:
         lat = lats[low[0]]
         raise ValueError(f"At latitude {lat:.6f} the scenario level "
-                         f"({scenario[low[0]]:.2f} m ZH) is below the baseline "
-                         f"({baseline[low[0]]:.2f} m ZH); the scenario must be at "
+                         f"({scenario[low[0]]:.2f} m) is below the baseline "
+                         f"({baseline[low[0]]:.2f} m); the scenario must be at "
                          "least as high as present-day water everywhere.")
 
 
-def points_tag(points):
+def points_tag(points, chart_datum="ZH"):
     """The text of the LEVEL_POINTS tag: one entry per point, south to north."""
     return "; ".join(
-        f"{p['name']}, {p['lat']:.6f} N, {p['level_zh']:.3f} m ZH"
+        f"{p['name']}, {p['lat']:.6f} N, {p['level_zh']:.3f} m {chart_datum}"
         + (" (reference)" if p["reference"] else "") + f": {p['source']}"
         for p in points)
 

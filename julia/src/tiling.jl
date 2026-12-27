@@ -109,13 +109,13 @@ would.
 
 # Keywords
 - `output_dir::String="tiles"`
-- `datum_offset::Real=2.00`
+- `datum_offset`: the region's by default
 - `save_individual_maps::Bool=true`
 - `downsample::Integer=1`
 - `depth::Bool=true`: also compute the static flood depth, write it as
   `tile_NNN_depth.tif` and total its hazard bands.
 - any further keywords are forwarded to [`run_simulation_on_vrt`](@ref), e.g.
-  `baseline_tide_zh`, `water_mask_path`.
+  `baseline_tide_zh`, `water_mask_path`, `region`.
 
 # Returns
 `(results, totals)`. `results` holds `(mask_core, depth_core, metadata_core,
@@ -127,7 +127,7 @@ have been.
 function process_tiles(vrt_path::String, tiles::Vector{Tile},
                        tide_zh::Real, surge::Real, slr::Real;
                        output_dir::String="tiles",
-                       datum_offset::Real=2.00,
+                       datum_offset::Union{Nothing,Real}=nothing,
                        save_individual_maps::Bool=true,
                        downsample::Integer=1,
                        depth::Bool=true,
@@ -151,7 +151,8 @@ function process_tiles(vrt_path::String, tiles::Vector{Tile},
         datum_offset=datum_offset,
         baseline_tide_zh=get(kwargs, :baseline_tide_zh, nothing),
         baseline_surge=get(kwargs, :baseline_surge, 0.0),
-        baseline_slr=get(kwargs, :baseline_slr, 0.0))
+        baseline_slr=get(kwargs, :baseline_slr, 0.0),
+        region=get(kwargs, :region, PORTUGAL))
     borders = tile_borders(vrt_path, tiles, levels.flood_threshold,
                            levels.baseline_threshold; downsample=downsample,
                            level_points=get(kwargs, :level_points, nothing),

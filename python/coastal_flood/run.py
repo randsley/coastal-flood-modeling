@@ -43,8 +43,8 @@ def run_config(path, output=None):
     layer, sections.csv too, and a "sections" summary. An [access] table adds
     access.gpkg, sites.csv and, with a census, sections_access.csv, and an
     "access" summary. Unless the file sets html_maps = false, impact_map.html
-    shows all of it, and report.html sums it up on a page in Portuguese and one
-    in English.
+    shows all of it, and report.html sums it up on a page in each language of
+    the region.
 
     Parameters
     ----------
@@ -79,6 +79,7 @@ def run_config(path, output=None):
         sources=config.sources,
         level_points=config.level_points,
         baseline_points=config.baseline_points,
+        region=config.region,
     )
     # The scenario's level, that of its reference point if it has points.
     level_zh = config.tide_zh + config.surge + config.slr
@@ -102,7 +103,7 @@ def run_config(path, output=None):
                 config.level_points, level_zh)
             save_critical_geotiff(level, nodata_mask, transform, crs,
                                   output / "critical_level.tif",
-                                  config.critical_level_max)
+                                  config.critical_level_max, config.region)
         _exposure(config, output / "depth.tif", output / "flood.tif", output, metadata)
         return metadata
 
@@ -120,7 +121,7 @@ def run_config(path, output=None):
     if config.critical_level:
         critical = process_critical_tiles(
             config.dem, tiles, output, config.downsample, config.critical_level_max,
-            level_points=config.level_points, level_zh=level_zh)
+            level_points=config.level_points, level_zh=level_zh, region=config.region)
         merge_tiles_to_vrt(critical["files"], output / "merged_critical.vrt")
     if config.depth:
         merge_tiles_to_vrt(
@@ -142,19 +143,20 @@ def _exposure(config, depth_path, mask_path, output, result):
                                         include_dry=(config.census is not None
                                                      or config.network is not None),
                                         landuse_path=config.landuse,
-                                        landuse_layer=config.landuse_layer)
+                                        landuse_layer=config.landuse_layer,
+                                        region=config.region)
     affected = [r for r in records if r["flooded_pixels"] > 0]
     with rasterio.open(depth_path) as src:
         crs = src.crs.to_wkt()
-    save_buildings_gpkg(affected, crs, output / "buildings.gpkg")
+    save_buildings_gpkg(affected, crs, output / "buildings.gpkg", config.region)
     save_class_table(summary, output / "buildings_by_class.csv")
     print_exposure_summary(summary)
     result["exposure"] = summary
     sections = totals = access = None
     if config.census is not None:
         sections, totals = assess_sections(records, depth_path, config.census,
-                                           config.census_layer)
-        save_section_table(sections, output / "sections.csv")
+                                           config.census_layer, config.region)
+        save_section_table(sections, output / "sections.csv", config.region)
         print_section_summary(totals)
         result["sections"] = totals
     if config.network is not None:
@@ -176,7 +178,7 @@ def _exposure(config, depth_path, mask_path, output, result):
                          "sources": config.sources,
                          "level_points": list(config.level_points or [])},
                         output / "impact_map.html", sections=totals, access=access,
-                        mask_path=mask_path)
+                        mask_path=mask_path, region=config.region)
         levels = compute_thresholds(
             config.tide_zh, config.surge, config.slr, config.datum_offset,
             config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
@@ -184,4 +186,5 @@ def _exposure(config, depth_path, mask_path, output, result):
                       level_points=list(config.level_points or []),
                       baseline_points=list(config.baseline_points or []))
         save_report(result, levels, records, depth_path, output / "report.html",
-                    mask_path=mask_path, sections=sections, access=access)
+                    mask_path=mask_path, sections=sections, access=access,
+                    region=config.region)

@@ -16,7 +16,7 @@ summary; if the table names a census layer, `sections.csv` too, and a
 `"sections"` summary. An `[access]` table adds `access.gpkg`, `sites.csv` and,
 with a census, `sections_access.csv`, and an `"access"` summary.
 Unless the file sets `html_maps = false`, `impact_map.html` shows all of it, and
-`report.html` sums it up on a page in Portuguese and one in English.
+`report.html` sums it up on a page in each language of the region.
 
 Returns the metadata of a single region, or the totals of a tiled run.
 """
@@ -41,6 +41,7 @@ function run_config(path::AbstractString; output=nothing)
         sources = config.sources,
         level_points = config.level_points,
         baseline_points = config.baseline_points,
+        region = config.region,
     )
     # The scenario's level, that of its reference point if it has points.
     level_zh = config.tide_zh + config.surge + config.slr
@@ -61,7 +62,8 @@ function run_config(path::AbstractString; output=nothing)
                 level_points=config.level_points, level_zh=level_zh)
             save_critical_geotiff(level, nodata_mask, gt, crs,
                                   joinpath(dir, "critical_level.tif");
-                                  maximum=config.critical_level_max)
+                                  maximum=config.critical_level_max,
+                                  region=config.region)
         end
         run_exposure(config, joinpath(dir, "depth.tif"), joinpath(dir, "flood.tif"),
                      dir, metadata)
@@ -84,7 +86,7 @@ function run_config(path::AbstractString; output=nothing)
                                           downsample=config.downsample,
                                           maximum=config.critical_level_max,
                                           level_points=config.level_points,
-                                          level_zh=level_zh)
+                                          level_zh=level_zh, region=config.region)
         merge_tiles_to_vrt(critical.files, joinpath(dir, "merged_critical.vrt"))
     end
     if config.depth
@@ -105,18 +107,19 @@ function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
                                         include_dry=config.census !== nothing ||
                                                     config.network !== nothing,
                                         landuse_path=config.landuse,
-                                        landuse_layer=config.landuse_layer)
+                                        landuse_layer=config.landuse_layer,
+                                        region=config.region)
     affected = [r for r in records if r["flooded_pixels"] > 0]
     wkt = ArchGDAL.read(ArchGDAL.getproj, depth_path)
-    save_buildings_gpkg(affected, wkt, joinpath(dir, "buildings.gpkg"))
+    save_buildings_gpkg(affected, wkt, joinpath(dir, "buildings.gpkg"); config.region)
     save_class_table(summary, joinpath(dir, "buildings_by_class.csv"))
     print_exposure_summary(summary)
     result["exposure"] = summary
     sections = totals = access = nothing
     if config.census !== nothing
         sections, totals = assess_sections(records, depth_path, config.census;
-                                           layer=config.census_layer)
-        save_section_table(sections, joinpath(dir, "sections.csv"))
+                                           layer=config.census_layer, config.region)
+        save_section_table(sections, joinpath(dir, "sections.csv"); config.region)
         print_section_summary(totals)
         result["sections"] = totals
     end
@@ -139,7 +142,8 @@ function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
                                          "level_zh" => config.level_zh,
                                          "sources" => config.sources,
                                          "level_points" => config.level_points),
-                        joinpath(dir, "impact_map.html"); sections=totals, access, mask_path)
+                        joinpath(dir, "impact_map.html"); sections=totals, access, mask_path,
+                        config.region)
         levels = compute_thresholds(
             config.tide_zh, config.surge, config.slr; config.datum_offset,
             config.baseline_tide_zh, config.baseline_surge, config.baseline_slr)
@@ -147,7 +151,7 @@ function run_exposure(config::Config, depth_path, mask_path, dir, result::Dict)
                                 level_points=config.level_points,
                                 baseline_points=config.baseline_points))
         save_report(result, levels, records, depth_path, joinpath(dir, "report.html");
-                    mask_path, sections, access)
+                    mask_path, sections, access, config.region)
     end
     return
 end

@@ -1,0 +1,9 @@
+[deps]
+CoastalFlood = "d09cf568-cd5f-4b72-9d5e-40ea675d8ca1"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+
+[sources]
+CoastalFlood = {path = ".."}
+
+[compat]
+Documenter = "1.20"

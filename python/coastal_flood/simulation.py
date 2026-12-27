@@ -23,26 +23,29 @@ from .levels import (
     shift_dem,
     shift_for_rows,
 )
+from .region import PORTUGAL
 
 CLASS_DRY = 0
 CLASS_NEW = 1
 CLASS_BASELINE = 2
 
 
-def compute_thresholds(tide_zh, surge, slr, datum_offset=2.00,
+def compute_thresholds(tide_zh, surge, slr, datum_offset=None,
                        baseline_tide_zh=None, baseline_surge=0.0,
-                       baseline_slr=0.0):
+                       baseline_slr=0.0, region=PORTUGAL):
     """
     Scenario and baseline water levels and thresholds.
 
     The baseline defaults to today's highest astronomical tide: the same tide,
-    with no surge and no sea-level rise.
+    with no surge and no sea-level rise. `datum_offset`, from chart datum to the
+    terrain's datum, defaults to the region's.
 
     Returns
     -------
     dict with total_water_level, flood_threshold, baseline_water_level,
     baseline_threshold and the inputs used.
     """
+    datum_offset = region.offset(datum_offset)
     if baseline_tide_zh is None:
         baseline_tide_zh = tide_zh
 
@@ -222,7 +225,7 @@ def summarize_mask(mask, transform, bounds, nodata_mask=None):
 
 
 def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
-                          datum_offset=2.00,
+                          datum_offset=None,
                           baseline_tide_zh=None,
                           baseline_surge=0.0,
                           baseline_slr=0.0,
@@ -234,7 +237,8 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                           sources=None,
                           level_points=None,
                           baseline_points=None,
-                          verbose=True):
+                          verbose=True,
+                          region=PORTUGAL):
     """
     Run a coastal flood simulation and separate new inundation from water that
     is already there.
@@ -263,8 +267,9 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     bounds : tuple
         (min_lon, min_lat, max_lon, max_lat).
     datum_offset : float, optional
-        Hydrographic Zero to the DEM datum, Cascais 1938 ("NMM"); default
-        2.00 m, as on most of the Portuguese coast.
+        Chart datum to the DEM's vertical datum, in metres. The default is the
+        region's: for Portugal 2.00 m, Hydrographic Zero to Cascais 1938, as on
+        most of its coast.
     baseline_tide_zh : float, optional
         Tide level (ZH) defining present-day water. Defaults to `tide_zh`.
     baseline_surge, baseline_slr : float, optional
@@ -297,6 +302,9 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         local level's difference from that level (see `levels`), so flooding,
         connectivity and depth follow the sloping surface. Without them the
         level is the same everywhere.
+    region : Region, optional
+        Names the vertical datums and gives the default of `datum_offset`;
+        `bounds` must lie in it. See `load_region`.
     verbose : bool, optional
 
     Returns
@@ -323,10 +331,12 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
     ... )
     >>> meta["flooded_area_new_km2"]        # doctest: +SKIP
     """
+    region.check(bounds)
     levels = compute_thresholds(
         tide_zh, surge, slr, datum_offset,
-        baseline_tide_zh, baseline_surge, baseline_slr,
+        baseline_tide_zh, baseline_surge, baseline_slr, region,
     )
+    datum_offset = levels["datum_offset"]
     baseline_tide_zh = levels["baseline_tide_zh"]
     total_water_level = levels["total_water_level"]
     flood_threshold = levels["flood_threshold"]
@@ -336,10 +346,10 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
                                   baseline_points, baseline_water_level)
 
     if verbose:
-        print(f"Scenario TWL: {total_water_level:.2f}m (ZH) -> "
-              f"threshold {flood_threshold:.2f}m (NMM)")
-        print(f"Baseline TWL: {baseline_water_level:.2f}m (ZH) -> "
-              f"threshold {baseline_threshold:.2f}m (NMM)")
+        print(f"Scenario TWL: {total_water_level:.2f}m ({region.chart_datum}) -> "
+              f"threshold {flood_threshold:.2f}m ({region.dem_datum})")
+        print(f"Baseline TWL: {baseline_water_level:.2f}m ({region.chart_datum}) -> "
+              f"threshold {baseline_threshold:.2f}m ({region.dem_datum})")
 
     # --- 1. LOAD & CLIP DATA -------------------------------------------
     dem, nodata_mask, transform, bounds_read, crs = read_dem_window(
@@ -415,6 +425,7 @@ def run_simulation_on_vrt(vrt_path, tide_zh, surge, slr, bounds,
         "level_points": list(level_points or []),
         "baseline_points": list(baseline_points or []),
         "bounds_requested": tuple(bounds),
+        "region": region,
         "crs": crs,
         "transform": transform,
     })

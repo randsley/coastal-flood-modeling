@@ -4,30 +4,10 @@ Exposure and damage: flood depth under each building, and the damage it does.
 Buildings are polygons, normally OpenStreetMap footprints. Each building gets
 the pixels of the depth raster whose centres fall inside it, and from them its
 flooded share, its maximum and mean depth, and a damage estimate from the JRC
-European depth-damage curves with the JRC maximum-damage values for Portugal.
+depth-damage curves and maximum-damage values of the region (see region.py).
 
 The Julia package implements the same rules, so both give the same buildings,
 pixels and figures; see parity/.
-
-Sources
--------
-Damage curves and maximum damage: Huizinga, J., de Moel, H. and Szewczyk, W.
-(2017). Global flood depth-damage functions: Methodology and the database with
-guidelines. EUR 28552 EN, Publications Office of the European Union.
-doi:10.2760/16510. Values from the database workbook
-copy_of_global_flood_depth-damage_functions__30102017.xlsx (SHA-256
-5b944b59167e6cf5215885cccd99fae762c40a2e6c9f8d5b5d2afdad2cf5ddad): sheet
-"Damage functions", column EUROPE; sheets "MaxDamage-Residential",
-"-Commercial" and "-Industrial", row Portugal, building-based totals
-(structure plus contents) in 2010 euros per m2 of footprint.
-
-Price year: the 2010 values are brought to 2025 prices with INE's construction
-cost index for new housing (ICCHN), as published by Eurostat (dataset
-sts_copi_a, Portugal, new residential buildings, costs, 2021 = 100): 81.0 in
-2010 and 125.2 in 2025.
-
-Land use, for buildings without a telling OSM tag: Carta de Uso e Ocupação do
-Solo (COS), series 2, Direção-Geral do Território, CC BY 4.0.
 """
 
 import csv
@@ -43,38 +23,16 @@ from rasterio.crs import CRS
 from rasterio.windows import Window
 
 from .dem import pixel_dimensions_m
+from .region import DAMAGE_CLASSES, PORTUGAL
 
-#: Classes with a JRC curve and maximum damage. "none" marks structures that
-#: are counted but not damaged (roofs without walls, ruins, sites).
-DAMAGE_CLASSES = ("residential", "commercial", "industrial")
+#: All building classes. "none" marks structures that are counted but not
+#: damaged (roofs without walls, ruins, sites).
 CLASSES = DAMAGE_CLASSES + ("none",)
 
-#: Water depths of the JRC curves, in metres.
-CURVE_DEPTHS_M = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0)
-
-#: JRC European depth-damage curves: fraction of the maximum damage.
-DAMAGE_CURVES = {
-    "residential": (0.0, 0.25, 0.4, 0.5, 0.6, 0.75, 0.85, 0.95, 1.0),
-    "commercial": (0.0, 0.15, 0.3, 0.45, 0.55, 0.75, 0.9, 1.0, 1.0),
-    "industrial": (0.0, 0.15, 0.27, 0.4, 0.52, 0.7, 0.85, 1.0, 1.0),
-}
-
-#: JRC maximum damage for Portugal, structure plus contents, 2010 EUR per m2.
-MAX_DAMAGE_EUR_M2_2010 = {
-    "residential": 617.67784904323048,
-    "commercial": 870.86485088413065,
-    "industrial": 720.10828154909541,
-}
-
-#: Construction cost index for new housing (2021 = 100).
-PRICE_INDEX = {2010: 81.0, 2025: 125.2}
-PRICE_YEAR = 2025
-PRICE_FACTOR = PRICE_INDEX[PRICE_YEAR] / PRICE_INDEX[2010]
-
-DAMAGE_SOURCE = ("JRC global flood depth-damage functions (Huizinga et al. 2017, "
-                 "doi:10.2760/16510), European curves, Portugal maximum damage")
-PRICE_SOURCE = ("INE construction cost index for new housing (ICCHN), via Eurostat "
-                "sts_copi_a: 2010 = 81.0, 2025 = 125.2 (2021 = 100)")
+#: Price year of the damage figures for Portugal, and the factor from the year of
+#: the published values to it. Another region has its own, in `region.damage`.
+PRICE_YEAR = PORTUGAL.damage.price_year
+PRICE_FACTOR = PORTUGAL.damage.price_factor
 
 #: OSM tags read from the buildings layer, when it has them.
 TAG_KEYS = ("building", "amenity", "shop", "office", "tourism", "craft", "man_made")
@@ -106,25 +64,6 @@ BUILDING_VALUES = {
     },
 }
 
-#: Damage class by COS land-use code (series 2, level 4), matched by prefix.
-#: Codes that say little about a building (roads, car parks, green space,
-#: farmland, forest, ...) are left out, and leave the default in place.
-LANDUSE_PREFIXES = (
-    ("1.1.", "residential"),    # residential built-up areas
-    ("1.2.1.1", "industrial"),  # industry and logistics
-    ("1.2.1.2", "commercial"),  # commerce and services
-    ("1.2.2.", "commercial"),   # tourism, camp sites
-    ("1.2.3.", "industrial"),   # farm and aquaculture installations
-    ("1.3.", "commercial"),     # education, health, culture, sport, ...
-    ("1.4.", "industrial"),     # energy, water, waste, military
-    ("1.5.2.", "industrial"),   # ports, shipyards, marinas
-    ("1.5.3.", "industrial"),   # airports, aerodromes
-    ("1.6.", "industrial"),     # mines and quarries
-)
-
-#: COS codes of wetland and water: a building there is a home only if OSM says so.
-UNINHABITED_LANDUSE = ("8.", "9.")
-
 #: Residential building=* values where nobody lives.
 NOT_DWELLINGS = {"garage", "garages"}
 
@@ -137,7 +76,7 @@ FIELDS = ("building_id", "class", "class_source", "footprint_m2", "pixels",
           "damage_fraction", "damage_eur")
 
 
-def building_class(tags, landuse=None):
+def building_class(tags, landuse=None, region=PORTUGAL):
     """
     Damage class of a building from its OSM tags, or failing that its land use.
 
@@ -146,16 +85,18 @@ def building_class(tags, landuse=None):
     tags : dict
         Tag values by key; missing or empty values are ignored.
     landuse : str, optional
-        COS level-4 code where the building stands, such as "1.2.1.2". Used
+        Land-use code where the building stands, such as "1.2.1.2". Used
         only when no tag decides.
+    region : Region, optional
+        Its land-use table says what the codes mean.
 
     Returns
     -------
     (str, str)
         The class, one of CLASSES, and the tag that decided it ("building",
-        "shop", ...), or "cos:" and the land-use code, or "default" when
-        neither says, and the building is taken to be residential, as most
-        buildings in Portugal are.
+        "shop", ...), or the land-use tag and code ("cos:1.2.1.2"), or
+        "default" when neither says, and the building is taken to be
+        residential, as most buildings are.
     """
     value = tags.get("building") or ""
     for name, values in BUILDING_VALUES.items():
@@ -167,9 +108,11 @@ def building_class(tags, landuse=None):
     for key in ("craft", "man_made"):
         if tags.get(key):
             return "industrial", key
-    for prefix, name in LANDUSE_PREFIXES:
-        if landuse and landuse.startswith(prefix):
-            return name, f"cos:{landuse}"
+    if landuse:
+        table = region.require("landuse")
+        for prefix, name in table.classes:
+            if landuse.startswith(prefix):
+                return name, f"{table.tag}:{landuse}"
     return "residential", "default"
 
 
@@ -212,21 +155,21 @@ def locate(xs, ys, shapes):
         yield np.sort(order[found])
 
 
-def read_landuse(path, bounds, raster_crs, layer=None):
+def read_landuse(path, bounds, raster_crs, layer=None, region=PORTUGAL):
     """
-    Codes and polygons of a COS layer that touch `bounds`: (codes, shapes).
+    Codes and polygons of a land-use layer that touch `bounds`: (codes, shapes).
 
-    The code is in the field cos..._n4_c, whose full name varies with the
-    edition (cos25v1_n4_c in COS2025).
+    The code is in the one field whose name matches the region's pattern.
     """
     import pyogrio
     import pyogrio.raw
 
+    table = region.require("landuse")
     names = pyogrio.read_info(str(path), layer=layer)["fields"]
-    codes = [n for n in names if re.fullmatch(r"cos.*_n4_c", n, re.IGNORECASE)]
+    codes = [n for n in names if re.fullmatch(table.field, n, re.IGNORECASE)]
     if len(codes) != 1:
-        raise ValueError(f"{path} is not a COS series 2 layer: expected one "
-                         f"field named cos..._n4_c, found {len(codes)}")
+        raise ValueError(f"{path} is not a {table.name} layer: expected one "
+                         f"field matching {table.field}, found {len(codes)}")
     meta, _, geometry, data = pyogrio.raw.read(
         str(path), layer=layer, columns=codes, bbox=bounds, force_2d=True)
     if meta["crs"] is None or CRS.from_user_input(meta["crs"]) != raster_crs:
@@ -238,17 +181,18 @@ def read_landuse(path, bounds, raster_crs, layer=None):
             [parse_wkb_polygons(bytes(geometry[i])) for i in kept])
 
 
-def damage_fraction(depth_m, damage_class):
+def damage_fraction(depth_m, damage_class, region=PORTUGAL):
     """
     Fraction of the maximum damage at the given depths, by linear
-    interpolation of the JRC curve, 0 at or below 0 m and the last value
-    beyond 6 m. NaN (no water) gives 0.
+    interpolation of the region's curve, 0 at or below 0 m and the last value
+    beyond its deepest point. NaN (no water) gives 0.
 
     The arithmetic is spelt out, rather than left to numpy.interp, so that the
     Julia implementation can repeat it operation for operation.
     """
-    depths = np.asarray(CURVE_DEPTHS_M)
-    fractions = np.asarray(DAMAGE_CURVES[damage_class])
+    damage = region.require("damage")
+    depths = np.asarray(damage.depths_m)
+    fractions = np.asarray(damage.curves[damage_class])
     d = np.asarray(depth_m, dtype=np.float64)
     wet = ~np.isnan(d)
     d = np.clip(np.where(wet, d, 0.0), depths[0], depths[-1])
@@ -257,11 +201,15 @@ def damage_fraction(depth_m, damage_class):
     return np.where(wet, fractions[j] + (d - depths[j]) * slope, 0.0)
 
 
-def max_damage_eur_m2(damage_class):
-    """Maximum damage at PRICE_YEAR prices, EUR per m2 of footprint."""
-    if damage_class not in MAX_DAMAGE_EUR_M2_2010:
+def max_damage_eur_m2(damage_class, region=PORTUGAL):
+    """
+    Maximum damage in the region, EUR per m2 of footprint, at the prices of its
+    price_year; 0 for "none".
+    """
+    damage = region.require("damage")
+    if damage_class not in damage.max_eur_m2:
         return 0.0
-    return MAX_DAMAGE_EUR_M2_2010[damage_class] * PRICE_FACTOR
+    return damage.max_eur_m2[damage_class] * damage.price_factor
 
 
 def parse_wkb_polygons(wkb):
@@ -464,7 +412,7 @@ def read_buildings(path, bounds=None, layer=None):
 
 
 def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
-                     landuse_path=None, landuse_layer=None):
+                     landuse_path=None, landuse_layer=None, region=PORTUGAL):
     """
     Depth and damage for every building on the depth raster.
 
@@ -479,9 +427,11 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
         Return a record for every building on the raster, with zero depth and
         damage for the dry ones. The summary is the same either way.
     landuse_path : str or Path, optional
-        COS polygons in the raster's CRS, for the class of buildings whose
+        Land-use polygons in the raster's CRS, for the class of buildings whose
         tags do not give one; see `building_class`.
     landuse_layer : str, optional
+    region : Region, optional
+        Whose damage values and land-use codes to use; see `load_region`.
 
     Returns
     -------
@@ -499,6 +449,9 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
     with rasterio.open(depth_path) as src:
         transform, height, width = src.transform, src.height, src.width
         raster_crs, geographic = src.crs, src.crs.is_geographic
+        region.require("damage")
+        if geographic:
+            region.check(src.bounds)
         ids, wkbs, tags, crs = read_buildings(buildings_path, tuple(src.bounds), layer)
         if crs is None or CRS.from_user_input(crs) != raster_crs:
             raise ValueError(
@@ -513,7 +466,7 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
             points = np.array([_anchor(footprints[i], transform) for i in unclear],
                               dtype=np.float64).reshape(-1, 2)
             codes, shapes = read_landuse(landuse_path, tuple(src.bounds),
-                                         raster_crs, landuse_layer)
+                                         raster_crs, landuse_layer, region)
             for code, found in zip(codes, locate(points[:, 0], points[:, 1], shapes)):
                 for k in found:
                     landuse[unclear[k]] = code
@@ -551,14 +504,14 @@ def assess_buildings(depth_path, buildings_path, layer=None, include_dry=False,
                     continue
                 results[i] = _building_record(
                     ids[i], tags[i], fp, depths, wet, transform, geographic,
-                    landuse[i])
+                    landuse[i], region)
 
     records = []
     for i in sorted(results):
         record = results[i]
         record["wkb"] = wkbs[i]
         records.append(record)
-    return records, _summarize(records, considered)
+    return records, _summarize(records, considered, region)
 
 
 def _anchor(footprint, transform):
@@ -568,8 +521,9 @@ def _anchor(footprint, transform):
 
 
 def _building_record(ident, tags, footprint, depths, wet, transform, geographic,
-                     landuse=None):
-    damage_class, source = building_class(tags, landuse)
+                     landuse=None, region=PORTUGAL):
+    damage_class, source = building_class(tags, landuse, region)
+    uninhabited = region.landuse.uninhabited if region.landuse else ()
     if geographic:
         lat = transform.f + footprint.anchor[1] * transform.e
         pixel_area = pixel_dimensions_m(transform, lat)[2]
@@ -581,9 +535,9 @@ def _building_record(ident, tags, footprint, depths, wet, transform, geographic,
     total = 0.0
     for d in wet_depths:
         total += d
-    if damage_class in DAMAGE_CURVES:
+    if damage_class in DAMAGE_CLASSES:
         fraction = 0.0
-        for v in damage_fraction(depths, damage_class).tolist():
+        for v in damage_fraction(depths, damage_class, region).tolist():
             fraction += v
         fraction /= len(depths)
     else:
@@ -599,15 +553,16 @@ def _building_record(ident, tags, footprint, depths, wet, transform, geographic,
         "depth_max_m": max(wet_depths, default=0.0),
         "depth_mean_m": total / len(wet_depths) if wet_depths else 0.0,
         "damage_fraction": fraction,
-        "damage_eur": max_damage_eur_m2(damage_class) * footprint_m2 * fraction,
+        "damage_eur": (max_damage_eur_m2(damage_class, region) * footprint_m2
+                       * fraction),
         "anchor": _anchor(footprint, transform),
         "dwelling": (damage_class == "residential"
                      and tags.get("building") not in NOT_DWELLINGS
-                     and not (landuse or "").startswith(UNINHABITED_LANDUSE)),
+                     and not (landuse or "").startswith(uninhabited)),
     }
 
 
-def _summarize(records, considered):
+def _summarize(records, considered, region):
     records = [r for r in records if r["flooded_pixels"] > 0]
     by_class = {name: {"buildings": 0, "footprint_m2": 0.0, "damage_eur": 0.0}
                 for name in CLASSES}
@@ -622,12 +577,12 @@ def _summarize(records, considered):
         "by_class": by_class,
         "flooded_footprint_m2": sum(v["footprint_m2"] for v in by_class.values()),
         "damage_eur": sum(v["damage_eur"] for v in by_class.values()),
-        "price_year": PRICE_YEAR,
-        "price_factor": PRICE_FACTOR,
+        "price_year": region.damage.price_year,
+        "price_factor": region.damage.price_factor,
     }
 
 
-def save_buildings_gpkg(records, crs, path):
+def save_buildings_gpkg(records, crs, path, region=PORTUGAL):
     """
     Write the affected buildings, with the fields of FIELDS, to a GeoPackage
     (layer "buildings"). The damage basis is stored in the layer metadata.
@@ -649,15 +604,16 @@ def save_buildings_gpkg(records, crs, path):
     pyogrio.raw.write(
         str(path), geometry, data, list(FIELDS), layer="buildings", driver="GPKG",
         geometry_type="MultiPolygon", promote_to_multi=True, crs=crs,
-        layer_metadata=exposure_tags())
+        layer_metadata=exposure_tags(region))
 
 
-def exposure_tags():
+def exposure_tags(region=PORTUGAL):
     """Metadata recording the damage basis, written with every output."""
+    damage = region.require("damage")
     return {
-        "DAMAGE_SOURCE": DAMAGE_SOURCE,
-        "PRICE_SOURCE": PRICE_SOURCE,
-        "PRICE_YEAR": str(PRICE_YEAR),
+        "DAMAGE_SOURCE": damage.source,
+        "PRICE_SOURCE": damage.price_source or "as published, no price index applied",
+        "PRICE_YEAR": str(damage.price_year),
         "DEPTH": "static depth, an upper bound; see the depth raster",
     }
 
@@ -670,7 +626,7 @@ def save_class_table(summary, path):
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["class", "buildings_affected", "flooded_footprint_m2",
-                         f"damage_eur_{PRICE_YEAR}"])
+                         f"damage_eur_{summary['price_year']}"])
         for name in CLASSES:
             row = summary["by_class"][name]
             writer.writerow([name, row["buildings"], f"{row['footprint_m2']:.2f}",

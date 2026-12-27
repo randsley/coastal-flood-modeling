@@ -11,6 +11,8 @@ bounds = [-8.70, 40.95, -8.60, 41.03]   # min_lon, min_lat, max_lon, max_lat
 downsample = 1                          # n reads every n-th pixel
 html_maps = true
 depth = true                            # also write depth.tif, the static flood depth
+# region = "other_country.toml"        # datums, prices, census, ...; without it,
+#                                       # Portugal (see website/regions.md)
 # critical_level = true                 # also write critical_level.tif, the lowest
 #                                       # water level at which each pixel floods
 # critical_level_max = 10.0             # m above the datum; higher ground is written

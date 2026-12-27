@@ -4,7 +4,7 @@
 # so that a misspelt setting cannot silently fall back to its default.
 const CONFIG_KEYS = Dict(
     "" => ["dem", "bounds", "output", "html_maps", "depth", "downsample",
-           "critical_level", "critical_level_max"],
+           "critical_level", "critical_level_max", "region"],
     "scenario" => ["tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
                    "tide_source", "surge_source", "slr_reference", "level_point"],
     "baseline" => ["tide_zh", "surge", "slr", "water_mask", "water_mask_is_land",
@@ -36,6 +36,8 @@ A level that varies along the coast is given as level points
 (`[[scenario.level_point]]`, and the same for the baseline). Then `tide_zh` (or
 `baseline_tide_zh`) is the level of the reference point, surge and rise are 0, and
 `level_points` holds the points from south to north, each with its own source.
+
+`region` holds what depends on the country; see [`load_region`](@ref).
 """
 struct Config
     dem::String
@@ -72,6 +74,7 @@ struct Config
     critical_level_max::Float64
     level_points::Union{Nothing,Vector{LevelPoint}}
     baseline_points::Union{Nothing,Vector{LevelPoint}}
+    region::Region
 end
 
 
@@ -116,6 +119,18 @@ function load_config(path::AbstractString)
     access = tables["access"]
     isempty(access) || !isempty(exposure) ||
         throw(ArgumentError("$path: [access] needs an [exposure] table"))
+    named = get(top, "region", "portugal")
+    region = load_region(named == "portugal" ? named : joinpath(folder, named))
+    try
+        check_region(region, bounds)
+        for (key, table) in (("buildings", :damage), ("census", :census),
+                             ("landuse", :landuse))
+            haskey(exposure, key) && require(region, table)
+        end
+    catch e
+        e isa ArgumentError || rethrow()
+        throw(ArgumentError("$path: $(e.msg)"))
+    end
     water_mask = get(baseline, "water_mask", nothing)
     scenario = tables["scenario"]
     parts = [k for k in ("tide_zh", "surge", "slr") if haskey(scenario, k)]
@@ -214,5 +229,6 @@ function load_config(path::AbstractString)
         level_max,
         points,
         baseline_points,
+        region,
     )
 end

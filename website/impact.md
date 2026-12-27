@@ -1,5 +1,7 @@
 # Buildings, residents and access
 
+The damage values, census, land use and municipalities described here are Portugal's. For another country they come from its region file: see [Other countries](regions.md).
+
 ## Buildings and damage
 
 With an `[exposure]` table, a run also assesses every building on the depth raster:

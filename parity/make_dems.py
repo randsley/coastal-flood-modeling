@@ -221,6 +221,13 @@ def sites():
     return rows
 
 
+def renamed(collection, names):
+    """The same features with other field names, as another country would have."""
+    return {**collection, "features": [
+        {**f, "properties": {names[k]: v for k, v in f["properties"].items()}}
+        for f in collection["features"]]}
+
+
 def write(path, dem):
     with rasterio.open(
         path, 'w', driver='GTiff', height=dem.shape[0], width=dem.shape[1],
@@ -244,3 +251,10 @@ if __name__ == "__main__":
                                                encoding="utf-8")
     (out / "rough_sections.geojson").write_text(json.dumps(sections()),
                                                 encoding="utf-8")
+    # The same layers under the field names of regions/testland.toml.
+    (out / "testland_landuse.geojson").write_text(
+        json.dumps(renamed(landuse(), {"cos25v1_n4_c": "use_code"})), encoding="utf-8")
+    (out / "testland_sections.geojson").write_text(json.dumps(renamed(sections(), {
+        "BGRI2021": "area", "N_EDIFICIOS_CLASSICOS": "houses",
+        "N_INDIVIDUOS": "people", "N_INDIVIDUOS_65_OU_MAIS": "older"})),
+        encoding="utf-8")

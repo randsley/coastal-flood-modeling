@@ -5,51 +5,13 @@
 # coordinates here are 0-based (row, col), as in Python, and only become Julia
 # indices when the depth raster is read.
 #
-# Sources: Huizinga, J., de Moel, H. and Szewczyk, W. (2017). Global flood
-# depth-damage functions: Methodology and the database with guidelines. EUR
-# 28552 EN. doi:10.2760/16510. Values from the database workbook
-# copy_of_global_flood_depth-damage_functions__30102017.xlsx (SHA-256
-# 5b944b59167e6cf5215885cccd99fae762c40a2e6c9f8d5b5d2afdad2cf5ddad): sheet
-# "Damage functions", column EUROPE; sheets "MaxDamage-Residential",
-# "-Commercial" and "-Industrial", row Portugal, building-based totals in 2010
-# euros per m² of footprint. Price year: INE's construction cost index for new
-# housing (ICCHN), via Eurostat sts_copi_a (2021 = 100): 81.0 in 2010, 125.2 in
-# 2025.
-
-"Classes with a JRC curve and maximum damage."
-const DAMAGE_CLASSES = ("residential", "commercial", "industrial")
-
 "All building classes; `\"none\"` marks structures counted but not damaged."
 const CLASSES = (DAMAGE_CLASSES..., "none")
 
-"Water depths of the JRC curves, in metres."
-const CURVE_DEPTHS_M = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0)
-
-"JRC European depth-damage curves: fraction of the maximum damage at `CURVE_DEPTHS_M`."
-const DAMAGE_CURVES = Dict(
-    "residential" => (0.0, 0.25, 0.4, 0.5, 0.6, 0.75, 0.85, 0.95, 1.0),
-    "commercial" => (0.0, 0.15, 0.3, 0.45, 0.55, 0.75, 0.9, 1.0, 1.0),
-    "industrial" => (0.0, 0.15, 0.27, 0.4, 0.52, 0.7, 0.85, 1.0, 1.0),
-)
-
-"JRC maximum damage for Portugal, structure plus contents, 2010 EUR per m²."
-const MAX_DAMAGE_EUR_M2_2010 = Dict(
-    "residential" => 617.67784904323048,
-    "commercial" => 870.86485088413065,
-    "industrial" => 720.10828154909541,
-)
-
-"Construction cost index for new housing (2021 = 100)."
-const PRICE_INDEX = Dict(2010 => 81.0, 2025 => 125.2)
-"Price year of the damage figures."
-const PRICE_YEAR = 2025
-"Factor from 2010 to `PRICE_YEAR` prices."
-const PRICE_FACTOR = PRICE_INDEX[PRICE_YEAR] / PRICE_INDEX[2010]
-
-const DAMAGE_SOURCE = "JRC global flood depth-damage functions (Huizinga et al. 2017, " *
-                      "doi:10.2760/16510), European curves, Portugal maximum damage"
-const PRICE_SOURCE = "INE construction cost index for new housing (ICCHN), via Eurostat " *
-                     "sts_copi_a: 2010 = 81.0, 2025 = 125.2 (2021 = 100)"
+"Price year of the damage figures for Portugal; another region has its own."
+const PRICE_YEAR = PORTUGAL.damage.price_year
+"Factor from the year of the published values for Portugal to `PRICE_YEAR` prices."
+const PRICE_FACTOR = PORTUGAL.damage.price_factor
 
 "OSM tags read from the buildings layer, when it has them."
 const TAG_KEYS = ("building", "amenity", "shop", "office", "tourism", "craft", "man_made")
@@ -72,28 +34,6 @@ const BUILDING_VALUES = (
         "proposed", "no"]),
 )
 
-"""
-Damage class by COS land-use code (Carta de Uso e Ocupação do Solo, series 2,
-level 4; Direção-Geral do Território, CC BY 4.0), matched by prefix. Codes that
-say little about a building (roads, car parks, green space, farmland, forest,
-...) are left out, and leave the default in place.
-"""
-const LANDUSE_PREFIXES = (
-    ("1.1.", "residential"),    # residential built-up areas
-    ("1.2.1.1", "industrial"),  # industry and logistics
-    ("1.2.1.2", "commercial"),  # commerce and services
-    ("1.2.2.", "commercial"),   # tourism, camp sites
-    ("1.2.3.", "industrial"),   # farm and aquaculture installations
-    ("1.3.", "commercial"),     # education, health, culture, sport, ...
-    ("1.4.", "industrial"),     # energy, water, waste, military
-    ("1.5.2.", "industrial"),   # ports, shipyards, marinas
-    ("1.5.3.", "industrial"),   # airports, aerodromes
-    ("1.6.", "industrial"),     # mines and quarries
-)
-
-"COS codes of wetland and water: a building there is a home only if OSM says so."
-const UNINHABITED_LANDUSE = ("8.", "9.")
-
 "Residential `building=*` values where nobody lives."
 const NOT_DWELLINGS = ("garage", "garages")
 
@@ -107,15 +47,16 @@ const BUILDING_FIELDS = ("building_id", "class", "class_source", "footprint_m2",
 
 
 """
-    building_class(tags, landuse=nothing)
+    building_class(tags, landuse=nothing; region=PORTUGAL)
 
 Damage class of a building from its OSM tags (a `Dict` of tag values, `nothing`
-or empty for absent ones), or failing that from `landuse`, the COS level-4 code
-where it stands, such as `"1.2.1.2"`. Returns one of [`CLASSES`](@ref), and the
-tag that decided it, `"cos:"` and the code, or `"default"` when neither says and
-the building is taken to be residential, as most buildings in Portugal are.
+or empty for absent ones), or failing that from `landuse`, the land-use
+code where it stands, such as `"1.2.1.2"`, by the region's table. Returns one of [`CLASSES`](@ref), and the
+tag that decided it, the land-use tag and code (`"cos:1.2.1.2"`), or `"default"`
+when neither says and the building is taken to be residential, as most are.
 """
-function building_class(tags::AbstractDict, landuse::Union{Nothing,AbstractString}=nothing)
+function building_class(tags::AbstractDict, landuse::Union{Nothing,AbstractString}=nothing;
+                        region::Region=PORTUGAL)
     tag(key) = (v = get(tags, key, nothing); v === nothing || isempty(v) ? nothing : v)
     value = something(tag("building"), "")
     for (name, values) in BUILDING_VALUES
@@ -128,8 +69,9 @@ function building_class(tags::AbstractDict, landuse::Union{Nothing,AbstractStrin
         tag(key) === nothing || return ("industrial", key)
     end
     if landuse !== nothing
-        for (prefix, name) in LANDUSE_PREFIXES
-            startswith(landuse, prefix) && return (name, "cos:$landuse")
+        table = require(region, :landuse)
+        for (prefix, name) in table.classes
+            startswith(landuse, prefix) && return (name, "$(table.tag):$landuse")
         end
     end
     return ("residential", "default")
@@ -177,19 +119,21 @@ function locate(xs::Vector{Float64}, ys::Vector{Float64},
 end
 
 
-# Codes and polygons of a COS layer that touch `bounds`. The code is in the
-# field cos..._n4_c, whose full name varies with the edition.
-function read_landuse(path::AbstractString, bounds, raster_ref, layer)
+# Codes and polygons of a land-use layer that touch `bounds`. The code is in the
+# one field whose name matches the region's pattern.
+function read_landuse(path::AbstractString, bounds, raster_ref, layer, region::Region)
+    table = require(region, :landuse)
+    pattern = Regex("^(?:$(table.field))\$", "i")
     codes, shapes = String[], Vector{Vector{Matrix{Float64}}}[]
     ArchGDAL.read(path) do ds
         lyr = layer === nothing ? ArchGDAL.getlayer(ds, 0) : ArchGDAL.getlayer(ds, layer)
         defn = ArchGDAL.layerdefn(lyr)
         names = [ArchGDAL.getname(ArchGDAL.getfielddefn(defn, i))
                  for i in 0:ArchGDAL.nfield(defn) - 1]
-        fields = filter(n -> occursin(r"^cos.*_n4_c$"i, n), names)
+        fields = filter(n -> occursin(pattern, n), names)
         length(fields) == 1 || throw(ArgumentError(
-            "$path is not a COS series 2 layer: expected one field named " *
-            "cos..._n4_c, found $(length(fields))"))
+            "$path is not a $(table.name) layer: expected one field matching " *
+            "$(table.field), found $(length(fields))"))
         ref = ArchGDAL.getspatialref(lyr)
         if Ptr{Cvoid}(ref.ptr) == C_NULL ||
            GDAL.osrissame(ArchGDAL.importWKT(ArchGDAL.toWKT(ref)), raster_ref) == 0
@@ -211,15 +155,19 @@ end
 
 
 """
-    damage_fraction(depth_m, class)
+    damage_fraction(depth_m, class; region=PORTUGAL)
 
-Fraction of the maximum damage at a depth, by linear interpolation of the JRC
-curve: 0 at or below 0 m, the last value beyond 6 m, and 0 for NaN (no water).
+Fraction of the maximum damage at a depth, by linear interpolation of the
+region's curve: 0 at or below 0 m, the last value beyond its deepest point, and 0
+for NaN (no water).
 """
-function damage_fraction(depth_m::Real, class::AbstractString)
+damage_fraction(depth_m::Real, class::AbstractString; region::Region=PORTUGAL) =
+    curve_fraction(depth_m, require(region, :damage), class)
+
+function curve_fraction(depth_m::Real, damage::Damage, class::AbstractString)
     d = Float64(depth_m)
     isnan(d) && return 0.0
-    depths, fractions = CURVE_DEPTHS_M, DAMAGE_CURVES[class]
+    depths, fractions = damage.depths_m, damage.curves[class]
     d = clamp(d, depths[1], depths[end])
     j = clamp(count(<=(d), depths), 1, length(depths) - 1)
     slope = (fractions[j + 1] - fractions[j]) / (depths[j + 1] - depths[j])
@@ -228,13 +176,15 @@ end
 
 
 """
-    max_damage_eur_m2(class)
+    max_damage_eur_m2(class; region=PORTUGAL)
 
-Maximum damage at [`PRICE_YEAR`](@ref) prices, EUR per m² of footprint; 0 for
-`"none"`.
+Maximum damage in the region, EUR per m² of footprint, at the prices of its
+`price_year` ([`PRICE_YEAR`](@ref) for Portugal); 0 for `"none"`.
 """
-max_damage_eur_m2(class::AbstractString) =
-    haskey(MAX_DAMAGE_EUR_M2_2010, class) ? MAX_DAMAGE_EUR_M2_2010[class] * PRICE_FACTOR : 0.0
+function max_damage_eur_m2(class::AbstractString; region::Region=PORTUGAL)
+    damage = require(region, :damage)
+    return get(damage.max_eur_m2, class, 0.0) * damage.price_factor
+end
 
 
 """
@@ -443,7 +393,7 @@ end
 
 """
     assess_buildings(depth_path, buildings_path; layer=nothing, include_dry=false,
-                     landuse_path=nothing, landuse_layer=nothing)
+                     landuse_path=nothing, landuse_layer=nothing, region=PORTUGAL)
 
 Depth and damage for every building on the depth raster (in metres, NaN where
 dry: `depth.tif` or `merged_depth.vrt`). The buildings must be in the raster's
@@ -455,12 +405,15 @@ mean exterior vertex, in the raster's CRS) and `"dwelling"` (residential, not a
 garage, and not an untagged building in wetland or water), in the order the buildings were read; and a summary with the
 same keys as in Python. With `include_dry=true` every building on the raster
 gets a record, with zero depth and damage for the dry ones; the summary is the
-same either way. `landuse_path` names COS polygons in the raster's CRS, for the
-class of buildings whose tags do not give one; see [`building_class`](@ref).
+same either way. `landuse_path` names land-use polygons in the raster's CRS, for
+the class of buildings whose tags do not give one; see [`building_class`](@ref).
+`region` gives the damage values and the land-use codes; see [`load_region`](@ref).
 """
 function assess_buildings(depth_path::AbstractString, buildings_path::AbstractString;
                           layer=nothing, include_dry::Bool=false,
-                          landuse_path=nothing, landuse_layer=nothing)
+                          landuse_path=nothing, landuse_layer=nothing,
+                          region::Region=PORTUGAL)
+    require(region, :damage)
     results = Dict{Int,Dict{String,Any}}()
     considered = 0
     wkbs = Vector{UInt8}[]
@@ -470,6 +423,7 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
         raster_ref = ArchGDAL.importWKT(ArchGDAL.getproj(ds))
         geographic = GDAL.osrisgeographic(raster_ref) != 0
         bounds = (gt[1], gt[4] + height * gt[6], gt[1] + width * gt[2], gt[4])
+        geographic && check_region(region, bounds)
         ids, wkbs, tags, wkt = read_buildings(buildings_path; bounds=bounds, layer=layer)
         if wkt === nothing || GDAL.osrissame(ArchGDAL.importWKT(wkt), raster_ref) == 0
             throw(ArgumentError(
@@ -482,7 +436,8 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
         if landuse_path !== nothing
             unclear = [i for i in eachindex(tags) if building_class(tags[i])[2] == "default"]
             points = [map_anchor(footprints[i], gt) for i in unclear]
-            codes, shapes = read_landuse(landuse_path, bounds, raster_ref, landuse_layer)
+            codes, shapes = read_landuse(landuse_path, bounds, raster_ref, landuse_layer,
+                                         region)
             for (code, found) in zip(codes, locate(Float64[p[1] for p in points],
                                                    Float64[p[2] for p in points], shapes))
                 landuse[unclear[found]] .= code
@@ -515,7 +470,7 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
                 depths = Float32[strip[c - left + 1, r - top + 1] for (r, c) in pixels]
                 all(isnan, depths) && !include_dry && continue
                 results[i] = building_record(ids[i], tags[i], fp, depths, gt, geographic,
-                                             landuse[i])
+                                             landuse[i]; region)
             end
         end
     end
@@ -526,7 +481,7 @@ function assess_buildings(depth_path::AbstractString, buildings_path::AbstractSt
         record["wkb"] = wkbs[i]
         push!(records, record)
     end
-    return records, summarize_exposure(records, considered)
+    return records, summarize_exposure(records, considered, region)
 end
 
 
@@ -537,8 +492,10 @@ map_anchor(fp::Footprint, gt::Vector{Float64}) =
 
 function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
                          gt::Vector{Float64}, geographic::Bool,
-                         landuse::Union{Nothing,String}=nothing)
-    class, source = building_class(tags, landuse)
+                         landuse::Union{Nothing,String}=nothing;
+                         region::Region=PORTUGAL)
+    class, source = building_class(tags, landuse; region)
+    uninhabited = region.landuse === nothing ? String[] : region.landuse.uninhabited
     pixel_area = if geographic
         lat = gt[4] + fp.anchor[2] * gt[6]
         pixel_dimensions_m(gt, lat)[3]
@@ -553,9 +510,10 @@ function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
         total += d
     end
     fraction = 0.0
-    if haskey(DAMAGE_CURVES, class)
+    if class in DAMAGE_CLASSES
+        damage = require(region, :damage)
         for d in depths
-            fraction += damage_fraction(d, class)
+            fraction += curve_fraction(d, damage, class)
         end
         fraction /= length(depths)
     end
@@ -570,16 +528,16 @@ function building_record(id, tags, fp::Footprint, depths::Vector{Float32},
         "depth_max_m" => maximum(wet; init=0.0),
         "depth_mean_m" => isempty(wet) ? 0.0 : total / length(wet),
         "damage_fraction" => fraction,
-        "damage_eur" => max_damage_eur_m2(class) * footprint_m2 * fraction,
+        "damage_eur" => max_damage_eur_m2(class; region) * footprint_m2 * fraction,
         "anchor" => map_anchor(fp, gt),
         "dwelling" => class == "residential" &&
                       !(something(tags["building"], "") in NOT_DWELLINGS) &&
-                      !(landuse !== nothing && any(p -> startswith(landuse, p), UNINHABITED_LANDUSE)),
+                      !(landuse !== nothing && any(p -> startswith(landuse, p), uninhabited)),
     )
 end
 
 
-function summarize_exposure(records, considered)
+function summarize_exposure(records, considered, region::Region)
     records = [r for r in records if r["flooded_pixels"] > 0]
     by_class = Dict(name => Dict{String,Any}("buildings" => 0, "footprint_m2" => 0.0,
                                              "damage_eur" => 0.0) for name in CLASSES)
@@ -595,29 +553,31 @@ function summarize_exposure(records, considered)
         "by_class" => by_class,
         "flooded_footprint_m2" => sum(by_class[c]["footprint_m2"] for c in CLASSES),
         "damage_eur" => sum(by_class[c]["damage_eur"] for c in CLASSES),
-        "price_year" => PRICE_YEAR,
-        "price_factor" => PRICE_FACTOR,
+        "price_year" => region.damage.price_year,
+        "price_factor" => region.damage.price_factor,
     )
 end
 
 
 "Metadata recording the damage basis, written with every output."
-exposure_tags() = Dict(
-    "DAMAGE_SOURCE" => DAMAGE_SOURCE,
-    "PRICE_SOURCE" => PRICE_SOURCE,
-    "PRICE_YEAR" => string(PRICE_YEAR),
+exposure_tags(region::Region=PORTUGAL) = Dict(
+    "DAMAGE_SOURCE" => require(region, :damage).source,
+    "PRICE_SOURCE" => something(region.damage.price_source,
+                                "as published, no price index applied"),
+    "PRICE_YEAR" => string(region.damage.price_year),
     "DEPTH" => "static depth, an upper bound; see the depth raster",
 )
 
 
 """
-    save_buildings_gpkg(records, wkt, path)
+    save_buildings_gpkg(records, wkt, path; region=PORTUGAL)
 
 Write the affected buildings, with the fields of `BUILDING_FIELDS`, to a
 GeoPackage (layer `buildings`, CRS `wkt`). The damage basis is stored in the
 layer metadata.
 """
-function save_buildings_gpkg(records, wkt::AbstractString, path::AbstractString)
+function save_buildings_gpkg(records, wkt::AbstractString, path::AbstractString;
+                             region::Region=PORTUGAL)
     isfile(path) && rm(path)
     ArchGDAL.create(path; driver=ArchGDAL.getdriver("GPKG")) do ds
         layer = ArchGDAL.createlayer(name="buildings", dataset=ds,
@@ -629,7 +589,7 @@ function save_buildings_gpkg(records, wkt::AbstractString, path::AbstractString)
                    ArchGDAL.OFTReal
             ArchGDAL.addfielddefn!(layer, name, type)
         end
-        for (key, value) in exposure_tags()
+        for (key, value) in exposure_tags(region)
             GDAL.gdalsetmetadataitem(Ptr{Cvoid}(layer.ptr), key, value, C_NULL)
         end
         for r in records
@@ -653,7 +613,8 @@ Write the per-class totals as CSV, with a final `all` row.
 """
 function save_class_table(summary::Dict, path::AbstractString)
     open(path, "w") do io
-        println(io, "class,buildings_affected,flooded_footprint_m2,damage_eur_$PRICE_YEAR")
+        println(io, "class,buildings_affected,flooded_footprint_m2,damage_eur_",
+                summary["price_year"])
         for name in CLASSES
             row = summary["by_class"][name]
             println(io, name, ",", row["buildings"], ",",

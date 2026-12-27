@@ -1,5 +1,5 @@
 # Documents folder (local working documents, not for version control)
-docs/
+/docs/
 
 # Large DEM Data Files (too large for GitHub)
 DEM/
@@ -29,6 +29,11 @@ parity-out/
 *.jl.mem
 deps/deps.jl
 Manifest.toml
+
+# Coverage
+.coverage
+coverage.xml
+lcov.info
 
 # Python
 __pycache__/

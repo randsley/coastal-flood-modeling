@@ -56,7 +56,13 @@ const streets = L.tileLayer(esri + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}'
 const satellite = L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
   attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics', maxZoom: 19});
 map.attributionControl.addAttribution(
-  'Buildings, roads and sites &copy; OpenStreetMap contributors (ODbL) | Terrain: DGT');
+  'Buildings, roads and sites &copy; OpenStreetMap contributors (ODbL)');
+if (data.region.terrain) {
+  // Leaflet takes HTML here, and the name is the user's: escape it.
+  const credit = document.createElement('span');
+  credit.textContent = 'Terrain: ' + data.region.terrain;
+  map.attributionControl.addAttribution(credit.innerHTML);
+}
 
 // Small DOM helper. Names come from OpenStreetMap or the user, so they are
 // always set as text, never as HTML.
@@ -186,17 +192,18 @@ if (access) rows.push(['Road closed to emergency vehicles', access.road_km_close
 const results = facts('', rows);
 const SOURCE_NAMES = {tide: 'tide', surge: 'surge', slr: 'sea-level rise', level: 'water level'};
 const points = sc.points || [];
+const chart = data.region.chart_datum, lagoon = (data.region.text.en || {}).lagoon;
 const sources = Object.keys(SOURCE_NAMES).filter(k => sc.sources && k in sc.sources)
   .map(k => `${SOURCE_NAMES[k]}: ${sc.sources[k]}`)
   .concat(points.slice().reverse().map(p => `${p.name}: ${p.source}`));
 results.append(el('p', {}, (points.length
-    ? 'Water level above chart datum (ZH), varying along the coast: '
+    ? `Water level above chart datum (${chart}), varying along the coast: `
       + points.slice().reverse().map(p => `${p.name} ${p.level_zh} m`).join(', ')
       + '. Between these points it is interpolated by latitude, and beyond them held at the nearest one. '
-      + 'In lagoons and estuaries such as the Ria de Aveiro the real tide and surge are damped, '
+      + `In lagoons and estuaries${lagoon ? ` such as ${lagoon}` : ''} the real tide and surge are damped, `
       + 'so the figures there are upper bounds. '
     : sc.level_zh != null
-    ? `Total water level ${sc.level_zh} m above chart datum (ZH). `
+    ? `Total water level ${sc.level_zh} m above chart datum (${chart}). `
     : `Tide ${sc.tide_zh} m, surge ${sc.surge} m, sea-level rise ${sc.slr} m. `) +
   (sources.length ? `Sources: ${sources.join('; ')}. ` : '') +
   'The depth assumes the water stays at its peak, so these figures are upper bounds. ' +

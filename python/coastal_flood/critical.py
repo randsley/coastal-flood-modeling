@@ -11,6 +11,7 @@ from .borders import tile_borders
 from .dem import NODATA_FILL, core_offsets, output_window, read_dem_window
 from .flood import CRITICAL_LEVEL_MAX_M, critical_level
 from .levels import shift_dem, shift_for_rows
+from .region import PORTUGAL
 from .tiling import Tile
 
 #: Largest window `critical_level_on_vrt` takes in one pass. A software limit,
@@ -37,7 +38,7 @@ def check_maximum(maximum):
 
 
 def save_critical_geotiff(level, nodata_mask, transform, crs, output_file,
-                          maximum=CRITICAL_LEVEL_MAX_M):
+                          maximum=CRITICAL_LEVEL_MAX_M, region=PORTUGAL):
     """
     Write a critical-level raster as float32, NaN where the DEM has no data.
 
@@ -46,6 +47,8 @@ def save_critical_geotiff(level, nodata_mask, transform, crs, output_file,
     to `maximum`.
     """
     check_maximum(maximum)
+    datum = region.dem_datum_name + (
+        f" for {region.terrain} data" if region.terrain else "")
     out = np.minimum(level, np.float32(maximum)).astype(np.float32)
     out[nodata_mask] = np.nan
     profile = {"driver": "GTiff", "height": out.shape[0], "width": out.shape[1],
@@ -55,7 +58,7 @@ def save_critical_geotiff(level, nodata_mask, transform, crs, output_file,
         dst.write(out, 1)
         dst.update_tags(
             CRITICAL_LEVEL="lowest water level at which the pixel floods, "
-                           "m above the DEM datum (Cascais 1938 for DGT data)",
+                           f"m above the DEM datum ({datum})",
             CRITICAL_LEVEL_MAX_M=f"{maximum:.3f}",
             CRITICAL_LEVEL_USE="a pixel floods at level L when its value is below "
                                "L, for L up to CRITICAL_LEVEL_MAX_M; values at the "
@@ -132,7 +135,7 @@ def _local(window, part):
 
 def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
                            maximum=CRITICAL_LEVEL_MAX_M, verbose=True,
-                           level_points=None, level_zh=None):
+                           level_points=None, level_zh=None, region=PORTUGAL):
     """
     Write the critical level of a tiled region, one GeoTIFF per tile core.
 
@@ -158,6 +161,8 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
     verbose : bool, optional
     level_points, level_zh : optional
         A level that varies along the coast; see `critical_level_on_vrt`.
+    region : Region, optional
+        For the name of the DEM's datum in the tags.
 
     Returns
     -------
@@ -167,10 +172,10 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
     check_maximum(maximum)
     os.makedirs(output_dir, exist_ok=True)
     start = datetime.now()
-    cores, region, transform = _windows(vrt_path, tiles, downsample)
+    cores, extent, transform = _windows(vrt_path, tiles, downsample)
     def grow(c):
         # One pixel, or to the region's edge if the core is at most one short.
-        return tuple(region[i] if abs(c[i] - region[i]) <= 1 else
+        return tuple(extent[i] if abs(c[i] - extent[i]) <= 1 else
                      c[i] + (-1 if i < 2 else 1) for i in range(4))
 
     grown = [c and grow(c) for c in cores]
@@ -219,10 +224,10 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
                 raise RuntimeError(f"tile {tiles[k].index}: read {dem.shape}, "
                                    f"expected {seeds.shape}")
             edge = np.zeros(dem.shape, dtype=bool)
-            edge[0, :] = g[1] == region[1]
-            edge[-1, :] = g[3] == region[3]
-            edge[:, 0] |= g[0] == region[0]
-            edge[:, -1] |= g[2] == region[2]
+            edge[0, :] = g[1] == extent[1]
+            edge[-1, :] = g[3] == extent[3]
+            edge[:, 0] |= g[0] == extent[0]
+            edge[:, -1] |= g[2] == extent[2]
             level = critical_level(
                 dem, nodata_mask, border_allowed=edge,
                 nodata_border_allowed=borders[tiles[k].index].mask("nodata", dem.shape),
@@ -245,7 +250,7 @@ def process_critical_tiles(vrt_path, tiles, output_dir, downsample=1,
             path = os.path.join(output_dir, f"tile_{tiles[k].index:03d}_critical.tif")
             save_critical_geotiff(c, nodata_mask[_local(g, core)],
                                   _shifted(transform, core[0], core[1]),
-                                  crs, path, maximum)
+                                  crs, path, maximum, region)
             files[tiles[k].index] = path
             if verbose:
                 print(f"  critical level, round {rounds}: tile {tiles[k].index}")

@@ -1,8 +1,9 @@
 """
 Exposure per census subsection: residents, buildings and damage.
 
-The sections are INE's BGRI 2021 (Censos 2021, CC BY 4.0), the smallest areas
-for which the census is published. Each building belongs to the section that
+The sections are the smallest areas for which the census is published: for
+Portugal, INE's BGRI 2021 (Censos 2021, CC BY 4.0). The region file names the
+fields. Each building belongs to the section that
 contains the mean vertex of its exterior ring. The residents of a section are
 shared among its dwellings in proportion to footprint area, since the census
 does not say which building they live in; those in affected dwellings count as
@@ -17,16 +18,11 @@ import numpy as np
 import rasterio
 from rasterio.crs import CRS
 
-from .exposure import PRICE_YEAR, locate, parse_wkb_polygons
-
-#: Fields read from the BGRI layer: code, buildings, residents, aged 65 or more.
-CENSUS_FIELDS = ("BGRI2021", "N_EDIFICIOS_CLASSICOS", "N_INDIVIDUOS",
-                 "N_INDIVIDUOS_65_OU_MAIS")
-
-CENSUS_SOURCE = "INE, Censos 2021, BGRI 2021 (CC BY 4.0)"
+from .exposure import locate, parse_wkb_polygons
+from .region import PORTUGAL
 
 
-def assess_sections(records, depth_path, census_path, layer=None):
+def assess_sections(records, depth_path, census_path, layer=None, region=PORTUGAL):
     """
     Aggregate buildings to census sections.
 
@@ -38,8 +34,10 @@ def assess_sections(records, depth_path, census_path, layer=None):
     depth_path : str or Path
         The depth raster the buildings were assessed on.
     census_path : str or Path
-        BGRI 2021 polygons in the raster's CRS, with the CENSUS_FIELDS.
+        Census polygons in the raster's CRS, with the fields the region names.
     layer : str, optional
+    region : Region, optional
+        Whose census it is; see `load_region`.
 
     Returns
     -------
@@ -58,15 +56,16 @@ def assess_sections(records, depth_path, census_path, layer=None):
     import pyogrio
     import pyogrio.raw
 
+    census = region.require("census")
     with rasterio.open(depth_path) as src:
         bounds, raster_crs = tuple(src.bounds), src.crs
     names = set(pyogrio.read_info(str(census_path), layer=layer)["fields"])
-    missing = [name for name in CENSUS_FIELDS if name not in names]
+    missing = [name for name in census.fields if name not in names]
     if missing:
-        raise ValueError(f"{census_path} is not a BGRI 2021 layer: no field "
+        raise ValueError(f"{census_path} is not a {census.name} layer: no field "
                          + ", ".join(missing))
     meta, _, geometry, data = pyogrio.raw.read(
-        str(census_path), layer=layer, columns=list(CENSUS_FIELDS), bbox=bounds,
+        str(census_path), layer=layer, columns=list(census.fields), bbox=bounds,
         force_2d=True)
     if meta["crs"] is None or CRS.from_user_input(meta["crs"]) != raster_crs:
         raise ValueError(
@@ -82,7 +81,7 @@ def assess_sections(records, depth_path, census_path, layer=None):
         return 0 if np.isnan(value) else int(value)
 
     sections = []
-    codes = [str(code) for code in fields["BGRI2021"]]
+    codes = [str(code) for code in fields[census.fields[0]]]
     order = [i for i in sorted(range(len(codes)), key=lambda i: codes[i])
              if geometry[i] is not None]
     shapes = [parse_wkb_polygons(bytes(geometry[i])) for i in order]
@@ -95,10 +94,10 @@ def assess_sections(records, depth_path, census_path, layer=None):
         whole = bool(west >= bounds[0] and south >= bounds[1]
                      and east <= bounds[2] and north <= bounds[3])
         sections.append(_section_record(
-            codes[i], whole, [count(name, i) for name in CENSUS_FIELDS[1:]],
+            codes[i], whole, [count(name, i) for name in census.fields[1:]],
             [records[m] for m in members]))
         sections[-1]["members"] = members.tolist()
-    return sections, _summarize_sections(sections, len(records) - placed)
+    return sections, _summarize_sections(sections, len(records) - placed, census.source)
 
 
 def _section_record(code, whole, census, buildings):
@@ -131,7 +130,7 @@ def _section_record(code, whole, census, buildings):
     }
 
 
-def _summarize_sections(sections, outside):
+def _summarize_sections(sections, outside, source):
     def total(name, rows=sections):
         value = 0
         for s in rows:
@@ -152,14 +151,14 @@ def _summarize_sections(sections, outside):
         "whole_sections": len(whole),
         "whole_buildings_census": total("buildings_census", whole),
         "whole_buildings_osm": total("buildings_osm", whole),
-        "census_source": CENSUS_SOURCE,
+        "census_source": source,
     }
 
 
-def save_section_table(sections, path):
+def save_section_table(sections, path, region=PORTUGAL):
     """
-    Write one row per census section as CSV. Join it to the BGRI polygons on
-    section_id = BGRI2021 to map it.
+    Write one row per census section as CSV. To map it, join section_id to the
+    code of the census layer (BGRI2021 for Portugal).
     """
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
@@ -167,7 +166,7 @@ def save_section_table(sections, path):
             "section_id", "whole", "buildings_census", "buildings_osm",
             "buildings_affected", "residents", "residents_65",
             "residents_affected_est", "residents_65_affected_est",
-            f"damage_eur_{PRICE_YEAR}"])
+            f"damage_eur_{region.require('damage').price_year}"])
         for s in sections:
             writer.writerow([
                 s["section_id"], int(s["whole"]), s["buildings_census"],

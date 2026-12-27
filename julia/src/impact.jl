@@ -177,7 +177,8 @@ end
 
 # The data of the map; see `save_impact_map`.
 function impact_data(records, depth_path, exposure, scenario;
-                     sections=nothing, access=nothing, mask_path=nothing)
+                     sections=nothing, access=nothing, mask_path=nothing,
+                     region::Region=PORTUGAL)
     images, bounds = depth_images(depth_path)
     routes = ("distance_dry_m", "distance_emergency_m", "distance_car_m")
     classes = ("access_emergency", "access_car")
@@ -201,6 +202,7 @@ function impact_data(records, depth_path, exposure, scenario;
     end
 
     data = Dict{String,Any}(
+        "region" => region_page_data(region),
         "bounds" => bounds,
         "scenario" => Dict{String,Any}(
             (k => Float64(scenario[k]) for k in ("tide_zh", "surge", "slr"))...,
@@ -239,7 +241,8 @@ end
 
 """
     save_impact_map(records, depth_path, exposure, scenario, path;
-                    sections=nothing, access=nothing, mask_path=nothing)
+                    sections=nothing, access=nothing, mask_path=nothing,
+                    region=PORTUGAL)
 
 Write an interactive map with layers for depth, today's water, buildings
 (coloured by damage or by access), flooded roads and critical sites.
@@ -254,9 +257,10 @@ basemap from the web.
 """
 function save_impact_map(records, depth_path::AbstractString, exposure::Dict,
                          scenario::AbstractDict, path::AbstractString;
-                         sections=nothing, access=nothing, mask_path=nothing)
+                         sections=nothing, access=nothing, mask_path=nothing,
+                         region::Region=PORTUGAL)
     data = impact_data(records, depth_path, exposure, scenario;
-                       sections, access, mask_path)
+                       sections, access, mask_path, region)
     write_page(IMPACT_TEMPLATE, data, path)
     println("✓ Impact map saved to: $path")
     return path

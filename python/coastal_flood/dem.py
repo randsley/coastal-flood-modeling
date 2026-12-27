@@ -9,7 +9,7 @@ from rasterio.windows import bounds as window_bounds
 # Elevation used to stand in for NoData so it can never be flooded.
 NODATA_FILL = 9999.0
 
-# Portugal has no land below this elevation; anything lower is bad data.
+# No coast has land below this elevation; anything lower is bad data.
 MIN_PLAUSIBLE_ELEVATION = -100.0
 
 #: Metres per degree of latitude (and of longitude at the equator).

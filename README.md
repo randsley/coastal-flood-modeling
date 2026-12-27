@@ -5,11 +5,12 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![GitHub Stars](https://img.shields.io/github/stars/randsley/coastal-flood-modeling?style=social)](https://github.com/randsley/coastal-flood-modeling/stargazers)
 [![GitHub Issues](https://img.shields.io/github/issues/randsley/coastal-flood-modeling)](https://github.com/randsley/coastal-flood-modeling/issues)
+[![Coverage](https://codecov.io/gh/randsley/coastal-flood-modeling/branch/main/graph/badge.svg)](https://codecov.io/gh/randsley/coastal-flood-modeling)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.18186744-blue)](https://doi.org/10.5281/zenodo.18186744)
 
-**Documentation:** https://randsley.github.io/coastal-flood-modeling/
+**Documentation:** https://randsley.github.io/coastal-flood-modeling/ · **Julia API:** https://randsley.github.io/coastal-flood-modeling/julia/
 
-High-resolution coastal flood modeling for Portuguese coastal zones using 50cm Digital Elevation Models (DEMs) from DGT (Direção-Geral do Território).
+High-resolution coastal flood modeling for Portuguese coastal zones using 50cm Digital Elevation Models (DEMs) from DGT (Direção-Geral do Território). What depends on the country (datums, damage values, census, land use, municipalities) is in a region file, so other coasts can be modelled too: see [Other countries](https://randsley.github.io/coastal-flood-modeling/regions/).
 
 ---
 

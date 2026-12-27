@@ -1,0 +1,26 @@
+# The rough terrain in another country: see regions/testland.toml.
+
+dem = "../dems/rough.tif"
+output = "../../output/parity/rough_region"
+bounds = [-8.7, 40.97, -8.66, 41.0]
+region = "../regions/testland.toml"
+
+critical_level = true
+
+[scenario]
+level_zh = 5.03
+level_source = "made up"
+datum_offset = 1.5
+
+[baseline]
+tide_zh = 3.3
+
+[exposure]
+buildings = "../dems/rough_buildings.geojson"
+census = "../dems/testland_sections.geojson"
+landuse = "../dems/testland_landuse.geojson"
+
+[access]
+network = "../dems/rough_roads.geojson"
+sites = "../dems/rough_sites.csv"
+detour = 300.0

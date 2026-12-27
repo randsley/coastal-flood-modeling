@@ -1,6 +1,11 @@
 # GeoTIFF and HTML map output.
 
 
+# Text for an HTML page, also safe inside a quoted JavaScript string.
+escape_html(text) = replace(text, '&' => "&amp;", '<' => "&lt;", '>' => "&gt;",
+                            '"' => "&quot;", '\'' => "&#x27;")
+
+
 # GeoTIFF tag for the source of each part of the level.
 const SOURCE_TAGS = Dict("tide" => "TIDE_SOURCE", "surge" => "SURGE_SOURCE",
                          "slr" => "SLR_REFERENCE", "level" => "LEVEL_SOURCE")
@@ -9,18 +14,20 @@ const SOURCE_TAGS = Dict("tide" => "TIDE_SOURCE", "surge" => "SURGE_SOURCE",
 # water level also gets WATER_LEVEL_ZH, since the tags then have no tide, surge and
 # rise to add up. A level that varies along the coast gets LEVEL_POINTS (or
 # BASELINE_LEVEL_POINTS) and LEVEL_INTERPOLATION; its WATER_LEVEL_ZH and thresholds
-# are those of the reference point. NMM, in the threshold tags, is the DEM's
-# Cascais 1938 datum.
+# are those of the reference point. The names of the tags end in the region's
+# abbreviations of its chart datum and of the DEM's datum: ZH and NMM (Cascais
+# 1938) for Portugal.
 function source_tags(metadata::Dict)
+    chart = get(metadata, "region", PORTUGAL).chart_datum
     sources = get(metadata, "sources", Dict{String,String}())
     tags = Pair{String,String}[SOURCE_TAGS[part] => text for (part, text) in sources]
     points = get(metadata, "level_points", LevelPoint[])
     baseline_points = get(metadata, "baseline_points", LevelPoint[])
     (haskey(sources, "level") || !isempty(points)) &&
-        push!(tags, "WATER_LEVEL_ZH" => @sprintf("%.3f", metadata["total_water_level"]))
-    isempty(points) || push!(tags, "LEVEL_POINTS" => points_tag(points))
+        push!(tags, "WATER_LEVEL_$chart" => @sprintf("%.3f", metadata["total_water_level"]))
+    isempty(points) || push!(tags, "LEVEL_POINTS" => points_tag(points, chart))
     isempty(baseline_points) ||
-        push!(tags, "BASELINE_LEVEL_POINTS" => points_tag(baseline_points))
+        push!(tags, "BASELINE_LEVEL_POINTS" => points_tag(baseline_points, chart))
     isempty(points) && isempty(baseline_points) ||
         push!(tags, "LEVEL_INTERPOLATION" => INTERPOLATION)
     return tags
@@ -38,12 +45,13 @@ thresholds and the areas come from `metadata`.
 function save_flood_geotiff(mask::AbstractMatrix{UInt8}, geotransform::Vector{Float64},
                             metadata::Dict, output_file::String; compress::Bool=true)
     nx, ny = size(mask)
+    datum = get(metadata, "region", PORTUGAL).dem_datum
     tags = (
         "CLASS_0" => "dry land",
         "CLASS_1" => "newly inundated land",
         "CLASS_2" => "baseline water",
-        "FLOOD_THRESHOLD_NMM" => @sprintf("%.3f", metadata["flood_threshold"]),
-        "BASELINE_THRESHOLD_NMM" => @sprintf("%.3f", metadata["baseline_threshold"]),
+        "FLOOD_THRESHOLD_$datum" => @sprintf("%.3f", metadata["flood_threshold"]),
+        "BASELINE_THRESHOLD_$datum" => @sprintf("%.3f", metadata["baseline_threshold"]),
         "AREA_NEW_KM2" => @sprintf("%.6f", metadata["flooded_area_new_km2"]),
         "AREA_BASELINE_KM2" => @sprintf("%.6f", metadata["baseline_area_km2"]),
         "AREA_GROSS_KM2" => @sprintf("%.6f", metadata["flooded_area_gross_km2"]),
@@ -83,9 +91,10 @@ function save_depth_geotiff(depth::AbstractMatrix{<:AbstractFloat},
                             geotransform::Vector{Float64}, metadata::Dict,
                             output_file::String; compress::Bool=true)
     nx, ny = size(depth)
+    datum = get(metadata, "region", PORTUGAL).dem_datum
     tags = [
         "DEPTH" => "static: the scenario water level held indefinitely, an upper bound",
-        "FLOOD_THRESHOLD_NMM" => @sprintf("%.3f", metadata["flood_threshold"]),
+        "FLOOD_THRESHOLD_$datum" => @sprintf("%.3f", metadata["flood_threshold"]),
         "DEPTH_MAX_M" => @sprintf("%.3f", metadata["depth_max_m"]),
         "DEPTH_MEAN_M" => @sprintf("%.3f", metadata["depth_mean_m"]),
         "DEPTH_BANDS_M" => "0-0.3, 0.3-1, 1-2, >2 (each includes its upper limit)",
@@ -225,8 +234,10 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
 
     pixel_w = round(metadata["pixel_size_m"][1], digits=2)
     pixel_h = round(metadata["pixel_size_m"][2], digits=2)
+    region = get(metadata, "region", PORTUGAL)
+    chart, datum = region.chart_datum, region.dem_datum
     levels_text = haskey(get(metadata, "sources", Dict{String,String}()), "level") ?
-        "Total water level: $(metadata["total_water_level"])m (ZH)" :
+        "Total water level: $(metadata["total_water_level"])m ($chart)" :
         "Tide: $(metadata["tide_zh"])m + Surge: $(metadata["surge"])m + SLR: $(metadata["slr"])m"
 
     html_content = """
@@ -313,8 +324,8 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
                     '<b>Gross below water level:</b> $(area_gross) km²<br>' +
                     '<i>(gross = new + baseline; it includes the sea and estuaries, so it is not land at risk)</i><br>' +
                     '<hr>' +
-                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m (ZH) → $(round(metadata["flood_threshold"], digits=2)) m (NMM, the Cascais 1938 datum)$(slope_note)<br>' +
-                    '<b>Baseline TWL:</b> $(round(metadata["baseline_water_level"], digits=2)) m (ZH) → $(round(metadata["baseline_threshold"], digits=2)) m (NMM)<br>' +
+                    '<b>Scenario TWL:</b> $(round(metadata["total_water_level"], digits=2)) m ($chart) → $(round(metadata["flood_threshold"], digits=2)) m ($datum, the $(escape_html(region.dem_datum_name)) datum)$(slope_note)<br>' +
+                    '<b>Baseline TWL:</b> $(round(metadata["baseline_water_level"], digits=2)) m ($chart) → $(round(metadata["baseline_threshold"], digits=2)) m ($datum)<br>' +
                     '<b>New / baseline pixels:</b> $(metadata["pixels_new"]) / $(metadata["pixels_baseline"])<br>' +
                     '<small>Pixel size: $(pixel_w)m × $(pixel_h)m' +
                     ' (downsample $(metadata["downsample"]))</small>' +
@@ -349,7 +360,7 @@ function save_html_map(mask::AbstractMatrix{UInt8}, metadata::Dict, output_file:
         </script>
         <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; background: white; padding: 5px; border-radius: 3px; font-size: 10px;">
             Generated with CoastalFlood.jl | $(levels_text)
-            | Baseline: $(metadata["baseline_tide_zh"])m (ZH), $(metadata["baseline_source"])
+            | Baseline: $(metadata["baseline_tide_zh"])m ($chart), $(metadata["baseline_source"])
         </div>
     </body>
     </html>

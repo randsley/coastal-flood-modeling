@@ -2,7 +2,7 @@
 
 ## Scenario files
 
-`scenarios/espinho.toml` documents every setting. Relative paths are relative to the file, and a misspelt setting is an error. Copy it to describe your own region; `datum_offset` in particular depends on the place.
+`scenarios/espinho.toml` documents every setting. Relative paths are relative to the file, and a misspelt setting is an error. Copy it to describe your own region; `datum_offset` in particular depends on the place. Outside Portugal, also name a region file: see [Other countries](regions.md).
 
 ## Calling the functions
 

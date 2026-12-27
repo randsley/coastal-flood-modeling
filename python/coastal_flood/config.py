@@ -9,12 +9,13 @@ from .access import DETOUR_M, VEHICLE_DEPTH_M
 from .dem import NODATA_FILL
 from .flood import CRITICAL_LEVEL_MAX_M
 from .levels import check_points, check_scenario_above_baseline, reference_level
+from .region import PORTUGAL, Region, load_region
 
 # Every key a scenario file may contain, by table. Anything else is an error,
 # so that a misspelt setting cannot silently fall back to its default.
 KEYS = {
     "": {"dem", "bounds", "output", "html_maps", "depth", "downsample",
-         "critical_level", "critical_level_max"},
+         "critical_level", "critical_level_max", "region"},
     "scenario": {"tide_zh", "surge", "slr", "datum_offset", "level_zh", "level_source",
                  "tide_source", "surge_source", "slr_reference", "level_point"},
     "baseline": {"tide_zh", "surge", "slr", "water_mask", "water_mask_is_land",
@@ -48,6 +49,8 @@ class Config:
     (or `baseline_tide_zh`) is the level of the reference point, surge and rise
     are 0, and `level_points` holds the points from south to north, each with
     its own source.
+
+    `region` holds what depends on the country; see `load_region`.
     """
 
     dem: Path
@@ -84,6 +87,7 @@ class Config:
     critical_level_max: float = CRITICAL_LEVEL_MAX_M
     level_points: tuple | None = None
     baseline_points: tuple | None = None
+    region: Region = PORTUGAL
 
 
 def load_config(path):
@@ -124,6 +128,17 @@ def load_config(path):
     if len(bounds) != 4 or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
         raise ValueError(f"{path}: bounds must be "
                          "[min_lon, min_lat, max_lon, max_lat]")
+
+    named = top.get("region", "portugal")
+    region = load_region(named if named == "portugal" else path.parent / named)
+    try:
+        region.check(bounds)
+        for key, table in (("buildings", "damage"), ("census", "census"),
+                           ("landuse", "landuse")):
+            if key in exposure:
+                region.require(table)
+    except ValueError as e:
+        raise ValueError(f"{path}: {e}") from None
 
     tide = baseline.get("tide_zh")
     mask = baseline.get("water_mask")
@@ -226,4 +241,5 @@ def load_config(path):
         critical_level_max=maximum,
         level_points=points,
         baseline_points=baseline_points,
+        region=region,
     )

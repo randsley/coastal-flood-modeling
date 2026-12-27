@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "coastal-flood"
-version = "3.0.1"
-description = "Coastal flood simulation for Portuguese coastal zones"
+version = "4.0.0"
+description = "Coastal flood simulation, set up for Portugal and configurable for elsewhere"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -27,7 +27,7 @@ coastal-flood = "coastal_flood.cli:main"
 Repository = "https://github.com/randsley/coastal-flood-modeling"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff"]
+dev = ["pytest>=8", "pytest-cov>=6", "ruff"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6,<10"]
 
 [tool.hatch.build.targets.wheel]

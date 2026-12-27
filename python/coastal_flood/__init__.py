@@ -1,7 +1,7 @@
 """
-Coastal flood simulation for Portuguese coastal zones.
+Coastal flood simulation, set up for Portugal and configurable for elsewhere.
 
-Connected flooding on DGT high-resolution DEMs, with a present-day baseline
+Connected flooding on high-resolution DEMs, with a present-day baseline
 water mask so that the headline figure is *newly inundated land* rather than
 "every pixel below the water level", which includes the sea itself.
 
@@ -42,6 +42,7 @@ from .flood import connected_flood, critical_level
 from .impact import save_impact_map
 from .network import build_network
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .region import PORTUGAL, Region, load_region
 from .report import save_report
 from .run import run_config
 from .sections import assess_sections, save_section_table
@@ -76,4 +77,5 @@ __all__ = [
     "merge_tiles_to_vrt", "pixel_dimensions_m", "print_summary",
     "process_tiles", "read_dem_window", "run_config", "run_simulation_on_vrt",
     "save_flood_geotiff", "save_html_map", "summarize_mask",
+    "PORTUGAL", "Region", "load_region",
 ]

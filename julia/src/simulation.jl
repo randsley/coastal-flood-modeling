@@ -9,20 +9,23 @@ const CLASS_BASELINE = UInt8(2)
 
 
 """
-    compute_thresholds(tide_zh, surge, slr; datum_offset=2.00,
+    compute_thresholds(tide_zh, surge, slr; datum_offset=nothing,
                        baseline_tide_zh=nothing, baseline_surge=0.0,
-                       baseline_slr=0.0)
+                       baseline_slr=0.0, region=PORTUGAL)
 
 Scenario and baseline water levels and thresholds.
 
 The baseline defaults to today's highest astronomical tide: the same tide, with
-no surge and no sea-level rise.
+no surge and no sea-level rise. `datum_offset`, from chart datum to the terrain's
+datum, defaults to the region's.
 """
 function compute_thresholds(tide_zh::Real, surge::Real, slr::Real;
-                            datum_offset::Real=2.00,
+                            datum_offset::Union{Nothing,Real}=nothing,
                             baseline_tide_zh=nothing,
                             baseline_surge::Real=0.0,
-                            baseline_slr::Real=0.0)
+                            baseline_slr::Real=0.0,
+                            region::Region=PORTUGAL)
+    datum_offset = region_offset(region, datum_offset)
     baseline_tide = baseline_tide_zh === nothing ? tide_zh : baseline_tide_zh
 
     total_water_level = tide_zh + surge + slr
@@ -168,8 +171,11 @@ inflates the figure by an order of magnitude.
 - `bounds::Tuple`: `(min_lon, min_lat, max_lon, max_lat)`.
 
 # Keywords
-- `datum_offset::Real=2.00`: Hydrographic Zero to the DEM datum, Cascais 1938
-  ("NMM"); 2.00 m on most of the Portuguese coast.
+- `region::Region=PORTUGAL`: names the vertical datums and gives the default of
+  `datum_offset`; `bounds` must lie in it. See [`load_region`](@ref).
+- `datum_offset`: chart datum to the DEM's vertical datum, in metres. The default
+  is the region's: for Portugal 2.00 m, Hydrographic Zero to Cascais 1938, as on
+  most of its coast.
 - `baseline_tide_zh=nothing`: tide level (ZH) defining present-day water;
   defaults to `tide_zh`.
 - `baseline_surge=0.0`, `baseline_slr=0.0`: normally no surge, since the baseline
@@ -221,7 +227,7 @@ meta["flooded_area_new_km2"]
 """
 function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                slr::Real, bounds::Tuple;
-                               datum_offset::Real=2.00,
+                               datum_offset::Union{Nothing,Real}=nothing,
                                baseline_tide_zh=nothing,
                                baseline_surge::Real=0.0,
                                baseline_slr::Real=0.0,
@@ -233,21 +239,24 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
                                sources=nothing,
                                level_points=nothing,
                                baseline_points=nothing,
-                               verbose::Bool=true)
+                               verbose::Bool=true,
+                               region::Region=PORTUGAL)
 
+    check_region(region, bounds)
     levels = compute_thresholds(tide_zh, surge, slr;
                                 datum_offset=datum_offset,
                                 baseline_tide_zh=baseline_tide_zh,
                                 baseline_surge=baseline_surge,
-                                baseline_slr=baseline_slr)
+                                baseline_slr=baseline_slr,
+                                region=region)
     check_scenario_above_baseline(level_points, levels.total_water_level,
                                   baseline_points, levels.baseline_water_level)
 
     if verbose
-        println("Scenario TWL: $(round(levels.total_water_level, digits=2))m (ZH) -> " *
-                "threshold $(round(levels.flood_threshold, digits=2))m (NMM)")
-        println("Baseline TWL: $(round(levels.baseline_water_level, digits=2))m (ZH) -> " *
-                "threshold $(round(levels.baseline_threshold, digits=2))m (NMM)")
+        println("Scenario TWL: $(round(levels.total_water_level, digits=2))m ($(region.chart_datum)) -> " *
+                "threshold $(round(levels.flood_threshold, digits=2))m ($(region.dem_datum))")
+        println("Baseline TWL: $(round(levels.baseline_water_level, digits=2))m ($(region.chart_datum)) -> " *
+                "threshold $(round(levels.baseline_threshold, digits=2))m ($(region.dem_datum))")
     end
 
     # --- 1. LOAD & CLIP DATA -------------------------------------------
@@ -317,6 +326,7 @@ function run_simulation_on_vrt(vrt_path::String, tide_zh::Real, surge::Real,
     metadata["level_points"] = collect(something(level_points, LevelPoint[]))
     metadata["baseline_points"] = collect(something(baseline_points, LevelPoint[]))
     metadata["bounds_requested"] = bounds
+    metadata["region"] = region
     metadata["geotransform"] = window.geotransform
     metadata["crs"] = window.crs
 

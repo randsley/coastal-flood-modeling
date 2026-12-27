@@ -24,13 +24,13 @@ using Test
     Aqua.test_all(CoastalFlood)
 end
 
-# The page templates and the municipality names are shared with the Python
+# The page templates and Portugal's region file and names are shared with the Python
 # package; julia/assets holds copies so that the registered package is complete.
 # Skipped where the package is installed without the repository around it.
 const PYTHON_ASSETS = joinpath(@__DIR__, "..", "..", "python", "coastal_flood")
 if isdir(PYTHON_ASSETS)
     @testset "assets match the Python package" begin
-        for file in ("impact_map.html", "report.html", "municipalities.csv")
+        for file in ("impact_map.html", "report.html", "municipalities.csv", "portugal.toml")
             @test read(joinpath(@__DIR__, "..", "assets", file)) ==
                   read(joinpath(PYTHON_ASSETS, file))
         end
@@ -473,3 +473,5 @@ include("access.jl")
 
 include("critical.jl")
 include("levels.jl")
+
+include("region.jl")

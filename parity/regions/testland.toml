@@ -1,0 +1,56 @@
+# A made-up country, for the parity check and the tests: every value differs from
+# portugal.toml, so a Portuguese one left in the code would show. Nothing here is
+# real data.
+
+name = "Testland"
+bounds = [-9.0, 40.0, -8.0, 42.0]
+terrain = "Testland Survey"
+
+[datum]
+chart = "LAT"
+dem = "TVD"
+dem_name = "Testland 1900"
+offset = 1.5
+
+[damage]
+source = "made-up damage values"
+value_year = 2020
+price_year = 2024
+price_index = [100.0, 110.0]
+price_source = "made-up price index"
+depths_m = [0.0, 1.0, 4.0]
+
+[damage.max_eur_m2]
+residential = 1000.0
+commercial = 2000.0
+industrial = 500.0
+
+[damage.curves]
+residential = [0.0, 0.5, 1.0]
+commercial = [0.1, 0.4, 0.9]
+industrial = [0.0, 0.2, 0.8]
+
+[census]
+name = "Testland census"
+source = "made-up census"
+id = "area"
+buildings = "houses"
+residents = "people"
+residents_65 = "older"
+
+[municipalities]
+names = "testland_municipalities.csv"
+code_length = 5
+
+[landuse]
+name = "Testland land use"
+tag = "tlu"
+field = "use_code"
+uninhabited = ["1.5."]
+classes = [["1.1.", "commercial"], ["1.2.1.1", "residential"], ["1.3.", "industrial"], ["2.", "none"]]
+
+[report]
+languages = ["en"]
+
+[report.en]
+lagoon = "Test Lagoon"

@@ -1,5 +1,5 @@
 """
-Coastal flood simulation for Portuguese coastal zones.
+Coastal flood simulation, set up for Portugal and configurable for elsewhere.
 
 Connected flooding on DGT high-resolution DEMs, with a present-day baseline
 water mask so that the headline figure is *newly inundated land* rather than
@@ -36,11 +36,13 @@ export compute_thresholds, connected_flood, critical_level, critical_level_on_vr
 export CRITICAL_LEVEL_MAX_M, process_critical_tiles, save_critical_geotiff
 export create_index_map, create_tiles, crop_to_core, depth_band, depth_statistics
 export load_config
+export PORTUGAL, Region, load_region
 export merge_tiles_to_vrt, pixel_dimensions_m, plot_results, print_summary
 export process_tiles, read_dem_window, run_config, run_simulation_on_vrt
 export save_depth_geotiff, save_flood_geotiff, save_html_map, static_depth
 export summarize_mask, tile_borders
 
+include("region.jl")
 include("dem.jl")
 include("levels.jl")
 include("flood.jl")

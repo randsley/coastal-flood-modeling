@@ -13,7 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Additional vertical datum conversions for other Portuguese regions
 - Docker container for reproducible environment
 
+## [4.0.0] - 2026-12-27
+
+Major because a run outside Portugal without a region file, which used to go
+ahead with Portugal's values, is now refused.
+
 ### Added
+- **Region files: the geography is configurable.** What depends on the country
+  (names of the vertical datums, damage curves, maximum damage and price index,
+  the fields of the census and land-use layers, municipality names, and the
+  languages and credits of the report) moved from the code to a TOML file. The
+  package comes with `portugal.toml`, still the default; a scenario names
+  another with `region = "FILE"`, and the functions take a `region` argument
+  (`load_region`, `Region`, `PORTUGAL`). Leaving out a table is allowed; using
+  what it would have held is an error. Results for Portugal are unchanged.
+- **Julia API manual**, built with Documenter from the docstrings of every
+  exported name, at https://randsley.github.io/coastal-flood-modeling/julia/.
+- **Test coverage** of both implementations is measured in CI and sent to
+  Codecov.
 - **A water level that varies along the coast.** `[[scenario.level_point]]`
   entries (`name`, `lat`, `level_zh`, `source`, and `reference = true` on one)
   give the level at sites; between them it is interpolated linearly by
@@ -58,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raised to today's mean sea level.
 
 ### Changed
+- **Portugal's values are refused elsewhere.** A run, or a buildings
+  assessment, centred outside the region's bounds is now an error. Before, it
+  silently used Portugal's datum names, prices and census fields; to model
+  another country, give its region file.
 - **The Caminha→Aveiro scenario uses published levels.** `scenarios/caminha_aveiro.toml`
   now gives the 100-year extreme total water level for 2071–2100 under RCP8.5
   of Antunes & Lemos (2025): 3.55 m above the datum at the Viana do Castelo
@@ -78,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   levels changed together.
 
 ### Fixed
+- **Corvo was missing from the municipality names**, so a report covering it
+  would have shown its code, 4901. All 308 municipalities are now listed.
 - **`process_critical_tiles` failed on a new output folder.** It now creates
   the folder, as `process_tiles` does.
 - **Reads of the mosaic depended on where they started.** The WGS84 mosaic is

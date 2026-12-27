@@ -3,7 +3,7 @@
 "Elevation used to stand in for NoData so it can never be flooded."
 const NODATA_FILL = 9999.0f0
 
-"Portugal has no land below this elevation; anything lower is bad data."
+"No coast has land below this elevation; anything lower is bad data."
 const MIN_PLAUSIBLE_ELEVATION = -100.0f0
 
 "Metres per degree of latitude (and of longitude at the equator)."

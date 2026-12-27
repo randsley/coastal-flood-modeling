@@ -13,6 +13,7 @@ from .borders import tile_borders
 from .dem import crop_to_core
 from .depth import DEPTH_BAND_LABELS, depth_statistics
 from .output import save_depth_geotiff, save_flood_geotiff, save_html_map
+from .region import PORTUGAL
 from .simulation import (
     compute_thresholds,
     print_depth_summary,
@@ -114,7 +115,7 @@ def create_tiles(bounds, tile_size_deg, overlap=0.001):
 
 
 def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
-                  output_dir="tiles", datum_offset=2.00,
+                  output_dir="tiles", datum_offset=None,
                   save_individual_maps=True,
                   downsample=1,
                   depth=True,
@@ -135,6 +136,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
     tide_zh, surge, slr : float
     output_dir : str, optional
     datum_offset : float, optional
+        Defaults to the region's.
     save_individual_maps : bool, optional
     downsample : int, optional
     depth : bool, optional
@@ -142,7 +144,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         total its hazard bands (default True).
     **simulation_kwargs
         Forwarded to `run_simulation_on_vrt` (e.g. baseline_tide_zh,
-        water_mask_path).
+        water_mask_path, region).
 
     Returns
     -------
@@ -170,6 +172,7 @@ def process_tiles(vrt_path, tiles, tide_zh, surge, slr,
         simulation_kwargs.get("baseline_tide_zh"),
         simulation_kwargs.get("baseline_surge", 0.0),
         simulation_kwargs.get("baseline_slr", 0.0),
+        simulation_kwargs.get("region", PORTUGAL),
     )
     borders = tile_borders(
         vrt_path, tiles, levels["flood_threshold"], levels["baseline_threshold"],

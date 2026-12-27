@@ -1,6 +1,7 @@
 name: Docs
 
-# Builds the documentation site from website/ and publishes it to GitHub Pages.
+# Builds the documentation site from website/, and the Julia API manual from
+# julia/docs/ into its julia/ folder, and publishes both to GitHub Pages.
 # Pages must be set to "GitHub Actions" as its source (Settings > Pages).
 
 on:
@@ -19,7 +20,7 @@ jobs:
   build:
     name: Build site
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -27,6 +28,13 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install uv
       - run: uv run --only-group docs mkdocs build --strict
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - run: julia --project=julia/docs -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=julia/docs julia/docs/make.jl
+      - run: cp -r julia/docs/build site/julia
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

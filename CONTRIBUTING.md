@@ -70,7 +70,7 @@ julia --project=julia -e 'using Pkg; Pkg.test()'
 ```
 
 A change to one implementation needs the same change in the other. The page
-templates (`impact_map.html`, `report.html`) and `municipalities.csv` are kept in
+templates (`impact_map.html`, `report.html`), `portugal.toml` and `municipalities.csv` are kept in
 `python/coastal_flood/`; copy a changed one to `julia/assets/`, which the
 registered Julia package installs on its own (a Julia test fails until they
 match). To check that the two still give identical output:
@@ -80,6 +80,13 @@ uv run python parity/make_dems.py
 uv run python parity/run_cases.py output/parity/python
 julia --project=julia parity/run_cases.jl output/parity/julia
 uv run python parity/compare.py output/parity/python output/parity/julia
+```
+
+To build the Julia API manual (every exported name must be on its API page):
+
+```bash
+julia --project=julia/docs -e 'using Pkg; Pkg.instantiate()'
+julia --project=julia/docs julia/docs/make.jl
 ```
 
 ### Getting Started

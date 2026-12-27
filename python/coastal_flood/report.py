@@ -1,36 +1,32 @@
 """
-A one-page summary of a run for municipalities and civil protection, in
-Portuguese and in English.
+A one-page summary of a run for municipalities and civil protection, in the
+languages of the region: Portuguese, English or both.
 
 The pages are the template report.html, which the Julia package uses too, with
 the figures in it as JSON.
 """
 
-import csv
 from pathlib import Path
 
 from .impact import depth_images, number, unrounded, water_images, write_page
 from .levels import point_rows
+from .region import PORTUGAL, region_page_data
 
 TEMPLATE = Path(__file__).with_name("report.html")
-
-#: Names by census code (INE's DTMN), from OpenStreetMap.
-MUNICIPALITIES = Path(__file__).with_name("municipalities.csv")
 
 #: Most pixels in the report's map.
 MAX_REPORT_PIXELS = 1_500_000
 
 
-def municipality_rows(records, sections, access=None):
+def municipality_rows(records, sections, access=None, region=PORTUGAL):
     """
     The affected municipalities, most residents in flooded homes first. A
     section's code begins with that of its municipality.
     """
-    with open(MUNICIPALITIES, newline="", encoding="utf-8") as f:
-        names = {row["code"]: row["name"] for row in csv.DictReader(f)}
+    names = region.require("municipalities")
     found = {}
     for i, section in enumerate(sections):
-        code = section["section_id"][:4]
+        code = section["section_id"][:region.code_length]
         row = found.setdefault(code, {
             "buildings_affected": 0, "residents_affected": 0.0,
             "damage_eur": 0.0, "residents_cut_off": 0.0, "points": []})
@@ -62,12 +58,13 @@ def municipality_rows(records, sections, access=None):
 
 
 def report_data(result, levels, records, depth_path, mask_path=None, sections=None,
-                access=None):
+                access=None, region=PORTUGAL):
     """The figures of the report; see `save_report`."""
     depth, bounds = depth_images(depth_path, MAX_REPORT_PIXELS)
     exposure, census = result["exposure"], result.get("sections")
     area = result["new_km2" if "new_km2" in result else "flooded_area_new_km2"]
     data = {
+        "region": region_page_data(region),
         "bounds": bounds,
         "depth": depth,
         "water": (None if mask_path is None
@@ -89,8 +86,8 @@ def report_data(result, levels, records, depth_path, mask_path=None, sections=No
             "buildings_census": census["whole_buildings_census"] if census else None,
             "buildings_osm": census["whole_buildings_osm"] if census else None,
         },
-        "municipalities": (None if sections is None
-                           else municipality_rows(records, sections, access)),
+        "municipalities": (None if sections is None or region.municipalities is None
+                           else municipality_rows(records, sections, access, region)),
         "access": None, "sites": None,
     }
     if access:
@@ -111,10 +108,10 @@ def report_data(result, levels, records, depth_path, mask_path=None, sections=No
 
 
 def save_report(result, levels, records, depth_path, path, mask_path=None,
-                sections=None, access=None):
+                sections=None, access=None, region=PORTUGAL):
     """
-    Write the summary of a run as one A4 page in Portuguese and one in English,
-    to read in a browser or print to PDF. It needs no internet connection.
+    Write the summary of a run as one A4 page per language of the region, to
+    read in a browser or print to PDF. It needs no internet connection.
 
     Parameters
     ----------
@@ -138,7 +135,9 @@ def save_report(result, levels, records, depth_path, path, mask_path=None,
         The sections of `assess_sections`, for the table of municipalities.
     access : dict, optional
         The result of `assess_access` for the same records and sections.
+    region : Region, optional
+        Its languages, credits and municipalities; see `load_region`.
     """
     write_page(TEMPLATE, report_data(result, levels, records, depth_path, mask_path,
-                                     sections, access), path)
+                                     sections, access, region), path)
     print(f"✓ Report saved to: {path}")

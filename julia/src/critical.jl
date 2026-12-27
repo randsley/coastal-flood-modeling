@@ -36,7 +36,7 @@ end
 
 """
     save_critical_geotiff(level, nodata_mask, geotransform, crs, output_file;
-                          maximum=CRITICAL_LEVEL_MAX_M)
+                          maximum=CRITICAL_LEVEL_MAX_M, region=PORTUGAL)
 
 Write a critical-level raster as `Float32`, NaN where the DEM has no data.
 
@@ -46,14 +46,17 @@ water level `L`, in the DEM datum, when its value is below `L`, for any `L` up t
 """
 function save_critical_geotiff(level::AbstractMatrix{Float32}, nodata_mask::AbstractMatrix{Bool},
                                geotransform::Vector{Float64}, crs::AbstractString,
-                               output_file::String; maximum::Real=CRITICAL_LEVEL_MAX_M)
+                               output_file::String; maximum::Real=CRITICAL_LEVEL_MAX_M,
+                               region::Region=PORTUGAL)
     check_maximum(maximum)
+    datum = region.dem_datum_name *
+            (region.terrain === nothing ? "" : " for $(region.terrain) data")
     out = min.(level, Float32(maximum))
     out[nodata_mask] .= NaN32
     nx, ny = size(out)
     tags = (
         "CRITICAL_LEVEL" => "lowest water level at which the pixel floods, " *
-                            "m above the DEM datum (Cascais 1938 for DGT data)",
+                            "m above the DEM datum ($datum)",
         "CRITICAL_LEVEL_MAX_M" => @sprintf("%.3f", maximum),
         "CRITICAL_LEVEL_USE" => "a pixel floods at level L when its value is below " *
                                 "L, for L up to CRITICAL_LEVEL_MAX_M; values at the " *
@@ -161,13 +164,13 @@ Returns a named tuple: `files` (the GeoTIFFs written, by tile), `rounds` and
 function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_dir::String;
                                 downsample::Integer=1, maximum::Real=CRITICAL_LEVEL_MAX_M,
                                 verbose::Bool=true, level_points=nothing,
-                                level_zh=nothing)
+                                level_zh=nothing, region::Region=PORTUGAL)
     check_maximum(maximum)
     mkpath(output_dir)
     start = now()
-    cores, region, gt = critical_windows(vrt_path, tiles, downsample)
+    cores, extent, gt = critical_windows(vrt_path, tiles, downsample)
     # One pixel, or to the region's edge if the core is at most one short.
-    grow(c) = ntuple(i -> abs(c[i] - region[i]) <= 1 ? region[i] :
+    grow(c) = ntuple(i -> abs(c[i] - extent[i]) <= 1 ? extent[i] :
                           c[i] + (i <= 2 ? -1 : 1), 4)
     grown = Union{Nothing,NTuple{4,Int}}[c === nothing ? nothing : grow(c) for c in cores]
 
@@ -212,10 +215,10 @@ function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_
             size(w.dem) == size(seeds) ||
                 error("tile $(tiles[k].index): read $(size(w.dem)), expected $(size(seeds))")
             edge = falses(size(w.dem))
-            g[1] == region[1] && (edge[1, :] .= true)
-            g[3] == region[3] && (edge[end, :] .= true)
-            g[2] == region[2] && (edge[:, 1] .= true)
-            g[4] == region[4] && (edge[:, end] .= true)
+            g[1] == extent[1] && (edge[1, :] .= true)
+            g[3] == extent[3] && (edge[end, :] .= true)
+            g[2] == extent[2] && (edge[:, 1] .= true)
+            g[4] == extent[4] && (edge[:, end] .= true)
             level = critical_level(
                 dem; nodata_mask=w.nodata_mask, border_allowed=edge,
                 nodata_border_allowed=border_mask(borders[k], :nodata, size(w.dem)),
@@ -242,7 +245,7 @@ function process_critical_tiles(vrt_path::String, tiles::AbstractVector, output_
                        gt[4] + core[2] * gt[6], 0.0, gt[6]]
             path = joinpath(output_dir, @sprintf("tile_%03d_critical.tif", tiles[k].index))
             save_critical_geotiff(level[r...], w.nodata_mask[r...], core_gt, w.crs, path;
-                                  maximum=maximum)
+                                  maximum=maximum, region=region)
             files[tiles[k].index] = path
             verbose && println("  critical level, round $rounds: tile $(tiles[k].index)")
         end

@@ -28,12 +28,14 @@ nav:
   - Installation and data: install.md
   - Usage: usage.md
   - Large regions: tiling.md
+  - Other countries: regions.md
   - Method: method.md
   - Reference levels: reference-levels.md
   - Buildings, residents and access: impact.md
   - Output files: outputs.md
   - Results: results.md
   - Troubleshooting: troubleshooting.md
+  - Julia API: https://randsley.github.io/coastal-flood-modeling/julia/
 markdown_extensions:
   - attr_list
   - admonition

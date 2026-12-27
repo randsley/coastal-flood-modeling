@@ -155,14 +155,14 @@ function check_scenario_above_baseline(points, level_zh, baseline_points,
     k === nothing && return nothing
     throw(ArgumentError(
         "At latitude $(@sprintf("%.6f", lats[k])) the scenario level " *
-        "($(@sprintf("%.2f", scenario[k])) m ZH) is below the baseline " *
-        "($(@sprintf("%.2f", baseline[k])) m ZH); the scenario must be at least as " *
+        "($(@sprintf("%.2f", scenario[k])) m) is below the baseline " *
+        "($(@sprintf("%.2f", baseline[k])) m); the scenario must be at least as " *
         "high as present-day water everywhere."))
 end
 
 "The text of the LEVEL_POINTS tag: one entry per point, south to north."
-points_tag(points) = join(
-    ["$(p.name), $(@sprintf("%.6f", p.lat)) N, $(@sprintf("%.3f", p.level_zh)) m ZH" *
+points_tag(points, chart_datum="ZH") = join(
+    ["$(p.name), $(@sprintf("%.6f", p.lat)) N, $(@sprintf("%.3f", p.level_zh)) m $chart_datum" *
      (p.reference ? " (reference)" : "") * ": $(p.source)" for p in points], "; ")
 
 "How levels between the points are found, for tags and reports."
